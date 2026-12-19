@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { Card, inputClass, primaryButton } from "@/components/ui";
-import { addInvoiceItem, setInvoiceStatus } from "../actions";
+import { addInvoiceItem, setInvoiceStatus, startCardPayment } from "../actions";
 
 type Invoice = {
   id: string;
@@ -23,10 +23,13 @@ type Item = {
 
 export default async function InvoicePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ paid?: string; payment?: string }>;
 }) {
   const { id } = await params;
+  const query = await searchParams;
   const { supabase, role } = await getSession();
   if (!isStaff(role)) redirect("/dashboard");
 
@@ -71,6 +74,17 @@ export default async function InvoicePage({
           </Link>
         )}
       </div>
+
+      {query.paid && invoice.status === "paid" && (
+        <p role="status" className="rounded-lg bg-emerald-100 px-4 py-2 text-sm text-emerald-800">
+          Payment received. Thank you.
+        </p>
+      )}
+      {query.payment === "failed" && (
+        <p role="alert" className="rounded-lg bg-red-100 px-4 py-2 text-sm text-red-800">
+          Payment could not be verified. No money was recorded.
+        </p>
+      )}
 
       <Card>
         <table className="w-full text-sm">
@@ -148,8 +162,14 @@ export default async function InvoicePage({
         {invoice.status === "draft" && (
           <StatusButton id={invoice.id} status="sent" label="Mark as sent" primary />
         )}
+        {invoice.status === "sent" && invoice.total_cents > 0 && (
+          <form action={startCardPayment}>
+            <input type="hidden" name="invoiceId" value={invoice.id} />
+            <button className={primaryButton}>Pay by card</button>
+          </form>
+        )}
         {invoice.status === "sent" && (
-          <StatusButton id={invoice.id} status="paid" label="Mark as paid" primary />
+          <StatusButton id={invoice.id} status="paid" label="Mark as paid (cash)" />
         )}
         {(invoice.status === "draft" || invoice.status === "sent") && (
           <StatusButton id={invoice.id} status="void" label="Void" />

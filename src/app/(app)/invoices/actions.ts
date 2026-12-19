@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getSession, isStaff } from "@/lib/session";
+import { appUrl, getStripe } from "@/lib/stripe";
 
 type Supabase = Awaited<ReturnType<typeof getSession>>["supabase"];
 
@@ -99,6 +100,51 @@ export async function addInvoiceItem(formData: FormData) {
   await recalcTotal(supabase, v.invoiceId);
   revalidatePath(`/invoices/${v.invoiceId}`);
   revalidatePath("/invoices");
+}
+
+export async function startCardPayment(formData: FormData) {
+  const { supabase, role } = await getSession();
+  if (!isStaff(role)) return;
+  const invoiceId = z.string().uuid().safeParse(formData.get("invoiceId"));
+  if (!invoiceId.success) return;
+
+  const { data: invoice } = await supabase
+    .from("invoices")
+    .select("id, status, total_cents")
+    .eq("id", invoiceId.data)
+    .single();
+  if (!invoice || invoice.status !== "sent" || invoice.total_cents <= 0) return;
+
+  const { data: items } = await supabase
+    .from("invoice_items")
+    .select("description, quantity, unit_price_cents")
+    .eq("invoice_id", invoice.id);
+
+  // Prices come from the database, never from the browser.
+  const session = await getStripe().checkout.sessions.create({
+    mode: "payment",
+    // Charge exactly the invoice currency and amount; no local-currency
+    // conversion, otherwise amount_total would not match the invoice.
+    adaptive_pricing: { enabled: false },
+    line_items: (items ?? []).map((i) => ({
+      quantity: i.quantity as number,
+      price_data: {
+        currency: "usd",
+        unit_amount: i.unit_price_cents as number,
+        product_data: { name: i.description as string },
+      },
+    })),
+    metadata: { invoice_id: invoice.id },
+    success_url: `${appUrl()}/invoices/${invoice.id}/confirm?session_id={CHECKOUT_SESSION_ID}`,
+    cancel_url: `${appUrl()}/invoices/${invoice.id}`,
+  });
+
+  await supabase
+    .from("invoices")
+    .update({ stripe_session_id: session.id })
+    .eq("id", invoice.id);
+
+  if (session.url) redirect(session.url);
 }
 
 const statusSchema = z.object({
