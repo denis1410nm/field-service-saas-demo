@@ -1,0 +1,41 @@
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export type Role = "owner" | "dispatcher" | "technician";
+
+/**
+ * Signed-in user, their profile and company. Redirects when missing.
+ * Cached per request so layouts and pages can both call it.
+ */
+export const getSession = cache(async () => {
+  const supabase = await createClient();
+
+  const { data: userData } = await supabase.auth.getUser();
+  if (!userData.user) redirect("/login");
+
+  const { data: profile } = await supabase
+    .from("profiles")
+    .select("id, full_name, role, company_id, companies(name)")
+    .eq("id", userData.user.id)
+    .maybeSingle();
+
+  if (!profile) redirect("/onboarding");
+
+  const company = Array.isArray(profile.companies)
+    ? profile.companies[0]
+    : profile.companies;
+
+  return {
+    supabase,
+    userId: userData.user.id,
+    companyId: profile.company_id as string,
+    role: profile.role as Role,
+    fullName: (profile.full_name as string | null) ?? "",
+    companyName: (company?.name as string | undefined) ?? "",
+  };
+});
+
+export function isStaff(role: Role) {
+  return role === "owner" || role === "dispatcher";
+}
