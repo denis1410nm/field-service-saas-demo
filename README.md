@@ -61,8 +61,19 @@ Apply the SQL in `supabase/migrations/` in order, using the Supabase SQL Editor:
 2. `0002_fix_policy_recursion.sql` removes a policy cycle between customers and jobs
 3. `0003_invites.sql` invites and customer portal access
 4. `0004_location_access.sql` splits gate codes from addresses
+5. `0005_demo.sql` demo accounts configuration and `reset_demo()` (optional, see below)
 
 In Supabase → Authentication → Sign In / Providers → Email, turn **Confirm email** off for local development.
+
+## Public demo (optional)
+
+The home page can offer three buttons that sign a visitor in as a shared owner, technician or customer with realistic sample data (an HVAC company with jobs in every status, invoices paid, due and draft, checklists, notes).
+
+1. Create three users in Supabase Auth (owner, technician, customer) and let the owner create the company.
+2. Add `DEMO_OWNER_*`, `DEMO_TECH_*` and `DEMO_CUSTOMER_*` email and password variables on the server. They never reach the browser.
+3. Run `0005_demo.sql`.
+
+`reset_demo()` is a `SECURITY DEFINER` function that only works for the demo accounts. It wipes and re-seeds the demo company, throttled to once per 10 minutes on entry, with a "Reset sample data" button in the demo banner. Real companies cannot call it (covered by tests).
 
 ## Tests
 
@@ -75,7 +86,7 @@ npm run lint
 ```
 
 - **Unit tests** cover the open-redirect guard, CSV escaping, money formatting and invite tokens.
-- **RLS integration tests** (39) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, and invite abuse (reuse, expiry, guessed tokens, joining a second company).
+- **RLS integration tests** (43) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, and invite abuse (reuse, expiry, guessed tokens, joining a second company).
 
 The RLS tests create users and companies in the project they run against and cannot delete them (that needs a server-side key). Run them against a development project, not production.
 

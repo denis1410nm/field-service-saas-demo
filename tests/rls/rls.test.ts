@@ -364,6 +364,37 @@ describe.skipIf(!hasEnv)("row level security", () => {
     });
   });
 
+  describe("demo reset", () => {
+    it("signed-out visitors cannot call it", async () => {
+      const reset = await anonClient().rpc("reset_demo", { p_force: true });
+      const check = await anonClient().rpc("is_demo");
+      expect(reset.error).not.toBeNull();
+      expect(check.error).not.toBeNull();
+    });
+
+    it("a normal company cannot reset anything", async () => {
+      const before = ok(await ctx.ownerA.from("customers").select("id")) as unknown[];
+      const { error } = await ctx.ownerA.rpc("reset_demo", { p_force: true });
+      expect(error).not.toBeNull();
+      const after = ok(await ctx.ownerA.from("customers").select("id")) as unknown[];
+      expect(after.length).toBe(before.length);
+    });
+
+    it("is_demo is false for a normal company, technician and customer", async () => {
+      for (const client of [ctx.ownerA, ctx.tech, ctx.alice]) {
+        const { data, error } = await client.rpc("is_demo");
+        expect(error).toBeNull();
+        expect(data).toBe(false);
+      }
+    });
+
+    it("the demo configuration table is not readable through the API", async () => {
+      const { data, error } = await ctx.ownerA.from("demo_config").select("*");
+      expect(error ?? (data ?? []).length === 0).toBeTruthy();
+      expect(data ?? []).toHaveLength(0);
+    });
+  });
+
   describe("invites", () => {
     it("a link cannot be used twice", async () => {
       const token = await invite(ctx.ownerA, ctx.ownerAId, ctx.companyA, {

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { getSession, isStaff } from "@/lib/session";
+import { DemoBanner } from "@/components/demo-banner";
 
 export default async function AppLayout({
   children,
@@ -23,6 +24,7 @@ export default async function AppLayout({
 
   return (
     <div className="flex flex-1 flex-col">
+      <DemoBanner returnTo={role === "technician" ? "/jobs" : "/dashboard"} />
       <header className="border-b border-neutral-200 dark:border-neutral-800">
         <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-3">
           <div className="flex items-center gap-6">

@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { formatDateTime, formatMoney, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
 import { Card } from "@/components/ui";
+import { DemoBanner } from "@/components/demo-banner";
 
 type PortalJob = {
   id: string;
@@ -56,6 +57,8 @@ export default async function PortalPage() {
   const invoices = (invoicesRes.data ?? []) as PortalInvoice[];
 
   return (
+    <>
+      <DemoBanner returnTo="/portal" />
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-6 px-6 py-10">
       <header className="flex items-center justify-between">
         <div>
@@ -126,5 +129,6 @@ export default async function PortalPage() {
         )}
       </Card>
     </main>
+    </>
   );
 }

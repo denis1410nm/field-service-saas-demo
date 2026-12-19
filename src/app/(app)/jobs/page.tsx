@@ -51,7 +51,8 @@ export default async function JobsPage() {
                   <div>
                     <p className="font-medium">{j.title}</p>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                      {j.customers?.name} · {j.locations?.address}
+                      {j.customers?.name} ·{" "}
+                      {j.locations?.address ?? "Address hidden once the job is finished"}
                     </p>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400">
                       {formatDateTime(j.scheduled_at)}
