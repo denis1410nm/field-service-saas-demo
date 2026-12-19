@@ -20,7 +20,11 @@ export const getSession = cache(async () => {
     .eq("id", userData.user.id)
     .maybeSingle();
 
-  if (!profile) redirect("/onboarding");
+  if (!profile) {
+    // Customers invited to the portal have no company profile.
+    const { data: isCustomer } = await supabase.rpc("is_portal_customer");
+    redirect(isCustomer ? "/portal" : "/onboarding");
+  }
 
   const company = Array.isArray(profile.companies)
     ? profile.companies[0]

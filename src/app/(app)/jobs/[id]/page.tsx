@@ -16,7 +16,7 @@ type JobDetail = {
   assigned_to: string | null;
   checklist_state: { label: string; done: boolean }[];
   customers: { name: string; phone: string | null; email: string | null } | null;
-  locations: { address: string; access_notes: string | null } | null;
+  locations: { id: string; address: string } | null;
 };
 type Step = { kind: string; at: string };
 type Note = {
@@ -45,12 +45,23 @@ export default async function JobPage({
   const { data } = await supabase
     .from("jobs")
     .select(
-      "id, title, description, status, scheduled_at, assigned_to, checklist_state, customers(name, phone, email), locations(address, access_notes)",
+      "id, title, description, status, scheduled_at, assigned_to, checklist_state, customers(name, phone, email), locations(id, address)",
     )
     .eq("id", id)
     .maybeSingle();
   if (!data) notFound();
   const job = data as unknown as JobDetail;
+
+  // Gate codes live in their own table; RLS only returns them to staff or to
+  // the assigned technician while the job is scheduled or in progress.
+  const accessRes = job.locations
+    ? await supabase
+        .from("location_access")
+        .select("notes")
+        .eq("location_id", job.locations.id)
+        .maybeSingle()
+    : { data: null };
+  const accessNotes = (accessRes.data?.notes as string | undefined) ?? null;
 
   const [people, stepsRes, notesRes, photosRes] = await Promise.all([
     supabase.from("profiles").select("id, full_name, role"),
@@ -123,10 +134,9 @@ export default async function JobPage({
               .join(" · ")}
           </p>
           <p className="mt-2">{job.locations?.address}</p>
-          {job.locations?.access_notes && (
+          {accessNotes && (
             <p className="mt-1 text-sm">
-              <span className="font-medium">Access:</span>{" "}
-              {job.locations.access_notes}
+              <span className="font-medium">Access:</span> {accessNotes}
             </p>
           )}
           {job.description && <p className="mt-3 text-sm">{job.description}</p>}
@@ -251,7 +261,12 @@ export default async function JobPage({
       {isStaff(role) && (
         <Card>
           <h2 className="mb-3 font-medium">Manage</h2>
-          <form action={updateJob} className="flex flex-wrap items-end gap-3">
+          {/* key remounts the form so defaults follow the saved values */}
+          <form
+            key={`${job.status}-${job.assigned_to}`}
+            action={updateJob}
+            className="flex flex-wrap items-end gap-3"
+          >
             <input type="hidden" name="jobId" value={job.id} />
             <label className="flex flex-col gap-1 text-sm">
               Status

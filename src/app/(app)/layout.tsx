@@ -16,6 +16,7 @@ export default async function AppLayout({
           { href: "/customers", label: "Customers" },
           { href: "/services", label: "Services" },
           { href: "/invoices", label: "Invoices" },
+          ...(role === "owner" ? [{ href: "/team", label: "Team" }] : []),
         ]
       : []),
   ];

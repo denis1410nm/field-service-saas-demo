@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { safeNext } from "@/lib/redirect";
 
 const credentials = z.object({
   email: z.string().trim().email("Enter a valid email."),
@@ -22,7 +23,7 @@ export async function signIn(
   const { error } = await supabase.auth.signInWithPassword(parsed.data);
   if (error) return { error: "Wrong email or password." };
 
-  redirect("/dashboard");
+  redirect(safeNext(formData.get("next")));
 }
 
 export async function signUp(
@@ -40,5 +41,6 @@ export async function signUp(
   if (!data.session) {
     return { message: "Check your email to confirm your account, then sign in." };
   }
-  redirect("/onboarding");
+  // Invite links carry their own next; otherwise a new owner sets up a company.
+  redirect(safeNext(formData.get("next"), "/onboarding"));
 }

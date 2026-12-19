@@ -40,13 +40,29 @@ export async function createCustomer(
     return { error: "Could not save the customer." };
   }
 
-  const { error: locError } = await supabase.from("locations").insert({
-    company_id: companyId,
-    customer_id: customer.id,
-    address: v.address,
-    access_notes: v.accessNotes || null,
-  });
-  if (locError) return { error: "Customer saved, but the address failed." };
+  const { data: location, error: locError } = await supabase
+    .from("locations")
+    .insert({
+      company_id: companyId,
+      customer_id: customer.id,
+      address: v.address,
+    })
+    .select("id")
+    .single();
+  if (locError || !location) {
+    return { error: "Customer saved, but the address failed." };
+  }
+
+  if (v.accessNotes) {
+    const { error: accessError } = await supabase
+      .from("location_access")
+      .insert({
+        location_id: location.id,
+        company_id: companyId,
+        notes: v.accessNotes,
+      });
+    if (accessError) return { error: "Saved, but the access notes failed." };
+  }
 
   revalidatePath("/customers");
   return { ok: true };

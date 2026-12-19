@@ -39,6 +39,9 @@ export async function updateSession(request: NextRequest) {
   if (!isSignedIn && !isPublic) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    // Remember where the user was going (e.g. an invite link).
+    url.search = "";
+    if (path !== "/login") url.searchParams.set("next", path);
     return NextResponse.redirect(url);
   }
 

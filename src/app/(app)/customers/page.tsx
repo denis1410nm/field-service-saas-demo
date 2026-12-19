@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
 import { Card } from "@/components/ui";
 import { NewCustomerForm } from "./new-customer-form";
+import { CustomerInviteButton } from "@/components/invite-form";
+import { createCustomerInvite } from "../team/actions";
 
 type CustomerRow = {
   id: string;
@@ -47,6 +49,12 @@ export default async function CustomersPage() {
                     {l.address}
                   </p>
                 ))}
+                <div className="mt-2">
+                  <CustomerInviteButton
+                    action={createCustomerInvite}
+                    customerId={c.id}
+                  />
+                </div>
               </li>
             ))}
           </ul>
