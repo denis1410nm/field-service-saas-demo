@@ -55,6 +55,15 @@ export function NewJobForm({
       <Field label="Scheduled for">
         <input name="scheduledAt" type="datetime-local" className={inputClass} />
       </Field>
+      <Field label="Length">
+        <select name="durationMinutes" defaultValue="60" className={inputClass}>
+          {[30, 45, 60, 90, 120, 180, 240, 360, 480].map((m) => (
+            <option key={m} value={m}>
+              {m % 60 === 0 ? `${m / 60} h` : m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`}
+            </option>
+          ))}
+        </select>
+      </Field>
       <Field label="Assign to">
         <select name="assignedTo" className={inputClass}>
           <option value="">Unassigned</option>

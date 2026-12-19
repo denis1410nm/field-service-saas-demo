@@ -36,7 +36,7 @@ export default function OnboardingPage() {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-emerald-700 px-4 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="rounded-lg bg-brand px-4 py-2.5 font-medium text-white hover:bg-brand-dark disabled:opacity-60"
         >
           {pending ? "Creating…" : "Create company"}
         </button>

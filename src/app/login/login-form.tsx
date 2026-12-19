@@ -48,7 +48,7 @@ export function LoginForm({ next }: { next: string }) {
           </p>
         )}
         {state.message && (
-          <p role="status" className="text-sm text-emerald-700">
+          <p role="status" className="text-sm text-brand">
             {state.message}
           </p>
         )}
@@ -56,7 +56,7 @@ export function LoginForm({ next }: { next: string }) {
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-emerald-700 px-4 py-2.5 font-medium text-white hover:bg-emerald-800 disabled:opacity-60"
+          className="rounded-lg bg-brand px-4 py-2.5 font-medium text-white hover:bg-brand-dark disabled:opacity-60"
         >
           {pending ? "Please wait…" : mode === "signin" ? "Sign in" : "Sign up"}
         </button>

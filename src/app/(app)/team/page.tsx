@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
 import { formatDateTime } from "@/lib/format";
 import { Card } from "@/components/ui";
+import { Avatar } from "@/components/avatar";
 import { StaffInviteForm } from "@/components/invite-form";
 import { createStaffInvite } from "./actions";
 
@@ -35,8 +36,11 @@ export default async function TeamPage() {
         <h2 className="mb-3 font-medium">Members</h2>
         <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
           {((members.data ?? []) as Member[]).map((m) => (
-            <li key={m.id} className="flex justify-between py-2 text-sm">
-              <span>{m.full_name ?? "Unnamed"}</span>
+            <li key={m.id} className="flex items-center justify-between py-2 text-sm">
+              <span className="flex items-center gap-3">
+                <Avatar id={m.id} name={m.full_name} />
+                {m.full_name ?? "Unnamed"}
+              </span>
               <span className="capitalize text-neutral-600 dark:text-neutral-400">
                 {m.role}
               </span>

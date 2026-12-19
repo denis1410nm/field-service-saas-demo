@@ -455,4 +455,256 @@ describe.skipIf(!hasEnv)("row level security", () => {
       expect(rows.every((r) => /^[0-9a-f]{64}$/.test(r.token_hash))).toBe(true);
     });
   });
+
+  describe("quotes, requests, branding and portal payments", () => {
+    const f = {} as {
+      quoteSent: string; optionalItem: string; quoteSent2: string; quoteDraft: string;
+      quoteBob: string; invoiceToPay: string; invoiceOther: string; bob: SupabaseClient;
+    };
+    const insertId = async (client: SupabaseClient, table: string, row: Record<string, unknown>) =>
+      (ok(await client.from(table).insert(row).select("id").single()) as { id: string }).id;
+
+    beforeAll(async () => {
+      const A = ctx.companyA;
+      const { ids, ownerA: owner } = ctx;
+      const quote = (customer: string, location: string, extra: Record<string, unknown> = {}) =>
+        insertId(owner, "quotes", {
+          company_id: A, customer_id: customer, location_id: location,
+          title: "Quote", tax_bps: 1000, ...extra,
+        });
+
+      f.quoteSent = await quote(ids.customerAlice, ids.locationAlice, { status: "sent" });
+      await insertId(owner, "quote_items", {
+        company_id: A, quote_id: f.quoteSent, description: "Base work",
+        quantity: 1, unit_price_cents: 10000, optional: false, selected: true, position: 0,
+      });
+      f.optionalItem = await insertId(owner, "quote_items", {
+        company_id: A, quote_id: f.quoteSent, description: "Extra",
+        quantity: 1, unit_price_cents: 5000, optional: true, selected: false, position: 1,
+      });
+      f.quoteSent2 = await quote(ids.customerAlice, ids.locationAlice, { status: "sent" });
+      f.quoteDraft = await quote(ids.customerAlice, ids.locationAlice, { status: "draft" });
+      await insertId(owner, "quote_items", {
+        company_id: A, quote_id: f.quoteDraft, description: "Hidden draft line",
+        quantity: 1, unit_price_cents: 100, position: 0,
+      });
+      f.quoteBob = await quote(ids.customerBob, ids.locationBob, { status: "sent" });
+
+      f.invoiceToPay = await insertId(owner, "invoices", {
+        company_id: A, customer_id: ids.customerAlice, status: "sent", total_cents: 4200,
+      });
+      f.invoiceOther = await insertId(owner, "invoices", {
+        company_id: A, customer_id: ids.customerBob, status: "sent", total_cents: 800,
+      });
+
+      await insertId(owner, "services", { company_id: A, name: "Service A", default_price_cents: 100 });
+      await insertId(ctx.ownerB, "services", { company_id: ctx.companyB, name: "Service B", default_price_cents: 100 });
+
+      // A second portal customer (Bob) in company A.
+      const bob = await newUser("bob");
+      f.bob = bob.client;
+      const token = await invite(owner, ctx.ownerAId, A, { kind: "customer", customer_id: ids.customerBob });
+      ok(await bob.client.rpc("accept_invite", { p_token: token, p_full_name: "Bob" }));
+    });
+
+    describe("quotes", () => {
+      it("a portal customer sees sent quotes but never drafts or other customers' quotes", async () => {
+        const ids = (ok(await ctx.alice.from("quotes").select("id")) as { id: string }[]).map((q) => q.id);
+        expect(ids).toEqual(expect.arrayContaining([f.quoteSent, f.quoteSent2]));
+        expect(ids).not.toContain(f.quoteDraft);
+        expect(ids).not.toContain(f.quoteBob);
+      });
+
+      it("draft quote lines stay hidden", async () => {
+        const rows = ok(await ctx.alice.from("quote_items").select("id").eq("quote_id", f.quoteDraft)) as unknown[];
+        expect(rows).toHaveLength(0);
+      });
+
+      it("technicians see no quotes or requests", async () => {
+        expect(ok(await ctx.tech.from("quotes").select("id"))).toHaveLength(0);
+        expect(ok(await ctx.tech.from("service_requests").select("id"))).toHaveLength(0);
+      });
+
+      it("a customer cannot edit a quote directly", async () => {
+        const res = await ctx.alice.from("quotes").update({ status: "approved", total_cents: 1 }).eq("id", f.quoteSent).select();
+        expect(res.data ?? []).toHaveLength(0);
+      });
+
+      it("another customer cannot answer someone else's quote", async () => {
+        const { error } = await f.bob.rpc("respond_to_quote", {
+          p_quote: f.quoteSent, p_action: "approve", p_selected: [], p_signature: "Bob", p_message: "",
+        });
+        expect(error).not.toBeNull();
+      });
+
+      it("a draft cannot be approved", async () => {
+        const { error } = await ctx.alice.rpc("respond_to_quote", {
+          p_quote: f.quoteDraft, p_action: "approve", p_selected: [], p_signature: "Alice A", p_message: "",
+        });
+        expect(error).not.toBeNull();
+      });
+
+      it("approval needs a signature", async () => {
+        const { error } = await ctx.alice.rpc("respond_to_quote", {
+          p_quote: f.quoteSent2, p_action: "approve", p_selected: [], p_signature: " ", p_message: "",
+        });
+        expect(error).not.toBeNull();
+      });
+
+      it("approval recomputes the total in the database from the chosen extras", async () => {
+        const res = await ctx.alice.rpc("respond_to_quote", {
+          p_quote: f.quoteSent, p_action: "approve", p_selected: [f.optionalItem],
+          p_signature: "Alice Customer", p_message: "",
+        });
+        expect(res.error).toBeNull();
+        expect(res.data).toBe("approved");
+        const q = ok(await ctx.ownerA.from("quotes").select("status, total_cents, signature_name").eq("id", f.quoteSent).single()) as {
+          status: string; total_cents: number; signature_name: string;
+        };
+        // (10000 base + 5000 chosen extra) + 10% tax
+        expect(q).toEqual({ status: "approved", total_cents: 16500, signature_name: "Alice Customer" });
+      });
+
+      it("an answered quote cannot be answered again", async () => {
+        const { error } = await ctx.alice.rpc("respond_to_quote", {
+          p_quote: f.quoteSent, p_action: "decline", p_selected: [], p_signature: "", p_message: "",
+        });
+        expect(error).not.toBeNull();
+      });
+
+      it("asking for changes needs a message", async () => {
+        const bad = await ctx.alice.rpc("respond_to_quote", {
+          p_quote: f.quoteSent2, p_action: "changes", p_selected: [], p_signature: "", p_message: "",
+        });
+        expect(bad.error).not.toBeNull();
+        const good = await ctx.alice.rpc("respond_to_quote", {
+          p_quote: f.quoteSent2, p_action: "changes", p_selected: [], p_signature: "", p_message: "Please add a filter",
+        });
+        expect(good.data).toBe("changes_requested");
+      });
+    });
+
+    describe("service requests", () => {
+      it("a customer can send a request for themselves", async () => {
+        const { error } = await ctx.alice.from("service_requests").insert({
+          company_id: ctx.companyA, customer_id: ctx.ids.customerAlice, description: "Please check my AC",
+        });
+        expect(error).toBeNull();
+      });
+
+      it("a customer cannot file a request as someone else or in another company", async () => {
+        const asBob = await ctx.alice.from("service_requests").insert({
+          company_id: ctx.companyA, customer_id: ctx.ids.customerBob, description: "Spoofed",
+        });
+        const otherCompany = await ctx.alice.from("service_requests").insert({
+          company_id: ctx.companyB, customer_id: ctx.ids.customerAlice, description: "Wrong company",
+        });
+        expect(asBob.error).not.toBeNull();
+        expect(otherCompany.error).not.toBeNull();
+      });
+
+      it("customers only see their own requests", async () => {
+        const mine = ok(await ctx.alice.from("service_requests").select("customer_id")) as { customer_id: string }[];
+        expect(mine.length).toBeGreaterThan(0);
+        expect(mine.every((r) => r.customer_id === ctx.ids.customerAlice)).toBe(true);
+        expect(ok(await f.bob.from("service_requests").select("id"))).toHaveLength(0);
+      });
+
+      it("a portal customer sees their company's services and no other company's", async () => {
+        const names = (ok(await ctx.alice.from("services").select("name")) as { name: string }[]).map((s) => s.name);
+        expect(names).toContain("Service A");
+        expect(names).not.toContain("Service B");
+      });
+    });
+
+    describe("branding", () => {
+      it("only the owner can change company branding", async () => {
+        await ctx.tech.from("companies").update({ brand_color: "#111111" }).eq("id", ctx.companyA);
+        await ctx.dispatcher.from("companies").update({ brand_color: "#222222" }).eq("id", ctx.companyA);
+        const row = ok(await ctx.ownerA.from("companies").select("brand_color").single()) as { brand_color: string };
+        expect(row.brand_color).toBe("#047857");
+
+        const own = await ctx.ownerA.from("companies").update({ brand_color: "#2563eb" }).eq("id", ctx.companyA);
+        expect(own.error).toBeNull();
+      });
+
+      it("rejects a colour that is not a hex code", async () => {
+        const { error } = await ctx.ownerA.from("companies").update({ brand_color: "red" }).eq("id", ctx.companyA);
+        expect(error).not.toBeNull();
+      });
+
+      it("another company cannot rebrand this one", async () => {
+        await ctx.ownerB.from("companies").update({ brand_color: "#000000" }).eq("id", ctx.companyA);
+        const row = ok(await ctx.ownerA.from("companies").select("brand_color").single()) as { brand_color: string };
+        expect(row.brand_color).toBe("#2563eb");
+      });
+
+      it("a portal customer gets their own company's branding only", async () => {
+        const rows = ok(await ctx.alice.rpc("portal_company")) as { name: string; brand_color: string }[];
+        expect(rows).toHaveLength(1);
+        expect(rows[0]).toMatchObject({ name: "Company A", brand_color: "#2563eb" });
+      });
+
+      it("only the owner can upload a logo into their company folder", async () => {
+        const png = new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" });
+        const asTech = await ctx.tech.storage.from("logos").upload(`${ctx.companyA}/t-${Date.now()}.png`, png, { contentType: "image/png" });
+        const intoOther = await ctx.ownerB.storage.from("logos").upload(`${ctx.companyA}/x-${Date.now()}.png`, png, { contentType: "image/png" });
+        const asOwner = await ctx.ownerA.storage.from("logos").upload(`${ctx.companyA}/o-${Date.now()}.png`, png, { contentType: "image/png" });
+        expect(asTech.error).not.toBeNull();
+        expect(intoOther.error).not.toBeNull();
+        expect(asOwner.error).toBeNull();
+      });
+
+      it("a logo must be an image", async () => {
+        const text = new Blob(["hello"], { type: "text/plain" });
+        const { error } = await ctx.ownerA.storage.from("logos").upload(`${ctx.companyA}/bad-${Date.now()}.txt`, text, { contentType: "text/plain" });
+        expect(error).not.toBeNull();
+      });
+    });
+
+    describe.skipIf(!process.env.INVOICE_PAID_SECRET)("paying an invoice from the portal", () => {
+      const secret = () => process.env.INVOICE_PAID_SECRET!;
+
+      it("a customer cannot mark an invoice paid without the server secret", async () => {
+        const { error } = await ctx.alice.rpc("mark_invoice_paid", { p_invoice: f.invoiceToPay, p_secret: "guess" });
+        expect(error).not.toBeNull();
+        const inv = ok(await ctx.ownerA.from("invoices").select("status").eq("id", f.invoiceToPay).single()) as { status: string };
+        expect(inv.status).toBe("sent");
+      });
+
+      it("a customer cannot update an invoice directly", async () => {
+        const res = await ctx.alice.from("invoices").update({ status: "paid" }).eq("id", f.invoiceToPay).select();
+        expect(res.data ?? []).toHaveLength(0);
+      });
+
+      it("even with the secret, another customer cannot pay someone else's invoice", async () => {
+        const res = await f.bob.rpc("mark_invoice_paid", { p_invoice: f.invoiceToPay, p_secret: secret() });
+        expect(res.data).toBe(false);
+        const inv = ok(await ctx.ownerA.from("invoices").select("status").eq("id", f.invoiceToPay).single()) as { status: string };
+        expect(inv.status).toBe("sent");
+      });
+
+      it("the owner of the invoice can finish a verified payment, once", async () => {
+        const first = await ctx.alice.rpc("mark_invoice_paid", { p_invoice: f.invoiceToPay, p_secret: secret() });
+        expect(first.error).toBeNull();
+        expect(first.data).toBe(true);
+        const again = await ctx.alice.rpc("mark_invoice_paid", { p_invoice: f.invoiceToPay, p_secret: secret() });
+        expect(again.data).toBe(false);
+        const inv = ok(await ctx.ownerA.from("invoices").select("status, paid_at").eq("id", f.invoiceToPay).single()) as { status: string; paid_at: string | null };
+        expect(inv.status).toBe("paid");
+        expect(inv.paid_at).not.toBeNull();
+      });
+
+      it("another company's owner cannot use it on this company's invoice", async () => {
+        const res = await ctx.ownerB.rpc("mark_invoice_paid", { p_invoice: f.invoiceOther, p_secret: secret() });
+        expect(res.data).toBe(false);
+      });
+
+      it("the secret table is not readable through the API", async () => {
+        const { data, error } = await ctx.ownerA.from("app_secrets").select("*");
+        expect(error ?? (data ?? []).length === 0).toBeTruthy();
+        expect(data ?? []).toHaveLength(0);
+      });
+    });
+  });
 });

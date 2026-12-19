@@ -2,36 +2,50 @@ import { getSession, isStaff } from "@/lib/session";
 import { DemoBanner } from "@/components/demo-banner";
 import { Avatar } from "@/components/avatar";
 import { BottomNav, SidebarNav, type NavKey } from "@/components/nav";
+import { brandStyle } from "@/lib/brand";
 
 export default async function AppLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  const { companyName, fullName, role, userId } = await getSession();
+  const { companyName, fullName, role, userId, brandColor, logoUrl } =
+    await getSession();
 
   const keys: NavKey[] = isStaff(role)
     ? [
         "dashboard",
         "schedule",
+        "requests",
+        "quotes",
         "jobs",
         "customers",
         "services",
         "invoices",
-        ...(role === "owner" ? (["team"] as NavKey[]) : []),
+        ...(role === "owner" ? (["team", "settings"] as NavKey[]) : []),
       ]
     : ["jobs", "dashboard"];
 
   return (
-    <div className="flex min-h-screen flex-col">
+    <div className="flex min-h-screen flex-col" style={brandStyle(brandColor)}>
       <DemoBanner returnTo={role === "technician" ? "/jobs" : "/dashboard"} />
       <div className="flex flex-1">
         <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between bg-slate-900 p-4 lg:flex">
           <div className="flex flex-col gap-6">
             <div className="px-3 pt-2">
-              <p className="text-xs uppercase tracking-wide text-slate-400">
-                Field Service
-              </p>
+              {logoUrl ? (
+                // Company logos are user-uploaded files from public storage.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logoUrl}
+                  alt={companyName}
+                  className="mb-2 max-h-12 w-auto max-w-full rounded bg-white/95 object-contain p-1"
+                />
+              ) : (
+                <p className="text-xs uppercase tracking-wide text-slate-400">
+                  Field Service
+                </p>
+              )}
               <p className="truncate text-lg font-semibold text-white">
                 {companyName}
               </p>

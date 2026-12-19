@@ -14,6 +14,7 @@ const createSchema = z.object({
   title: z.string().trim().min(2, "Enter a job title.").max(160),
   description: z.string().trim().max(2000),
   scheduledAt: z.string(),
+  durationMinutes: z.coerce.number().int().min(15).max(720).multipleOf(15).default(60),
 });
 
 export async function createJob(
@@ -60,6 +61,7 @@ export async function createJob(
       title: v.title,
       description: v.description || null,
       scheduled_at: scheduledAt ? scheduledAt.toISOString() : null,
+      duration_minutes: v.durationMinutes,
       checklist_state: checklistState,
       status,
     })
@@ -75,6 +77,7 @@ const updateSchema = z.object({
   jobId: z.string().uuid(),
   status: z.enum(["new", "scheduled", "in_progress", "completed", "cancelled"]),
   assignedTo: z.string().uuid().or(z.literal("")),
+  durationMinutes: z.coerce.number().int().min(15).max(720).multipleOf(15).default(60),
 });
 
 export async function updateJob(formData: FormData) {
@@ -87,7 +90,11 @@ export async function updateJob(formData: FormData) {
 
   await supabase
     .from("jobs")
-    .update({ status: v.status, assigned_to: v.assignedTo || null })
+    .update({
+      status: v.status,
+      assigned_to: v.assignedTo || null,
+      duration_minutes: v.durationMinutes,
+    })
     .eq("id", v.jobId);
 
   revalidatePath(`/jobs/${v.jobId}`);

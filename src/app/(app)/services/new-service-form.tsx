@@ -44,7 +44,7 @@ export function NewServiceForm() {
             {state.error}
           </p>
         )}
-        {state.ok && <p className="text-sm text-emerald-700">Saved.</p>}
+        {state.ok && <p className="text-sm text-brand">Saved.</p>}
       </div>
     </form>
   );

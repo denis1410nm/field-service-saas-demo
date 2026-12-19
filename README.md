@@ -14,18 +14,21 @@ A multi-tenant web app for small field-service businesses (HVAC, pool and hot tu
 
 | Role | Can do |
 | --- | --- |
-| **Owner** | Everything below, plus invite and manage the team |
-| **Dispatcher** | Customers, services, jobs, assignment, invoices |
+| **Owner** | Everything below, plus the team and company branding |
+| **Dispatcher** | Schedule, requests, quotes, customers, services, jobs, invoices |
 | **Technician** | See only assigned jobs; record visit steps, tick the checklist, add notes and photos |
-| **Customer** (portal) | See their own visits and invoices |
+| **Customer** (portal) | Appointments, requests, quotes to approve and sign, invoices to pay, contact |
 
-- **Schedule board:** day and week views, a row per technician with hours across, colour per person, a "to schedule" tray, drag a job to another technician or time (saved to the database with row level security, rolled back if rejected).
-- **Home:** greeting, today's appointments with totals, workflow cards with counts and amounts (new, scheduled, in progress, to invoice, awaiting payment, paid), unpaid invoices.
-- **Navigation:** icon sidebar on desktop, large-target bottom bar on phones, filter tabs with counts on the jobs list, avatars with a stable colour per person.
-- **Jobs:** create from a customer address and service, assign to a technician, track status. A service carries a checklist that is copied onto each job.
-- **Technician view:** step timeline (on my way, arrived, started, finished) with timestamps, checklist, notes, private photo upload.
-- **Invoices:** created from a job, editable while a draft, status flow `draft → sent → paid` (or void), CSV export.
-- **Card payments:** Stripe Checkout (test mode). The return route re-fetches the session from Stripe and checks invoice id, paid status and amount before marking anything paid.
+- **Schedule board:** day, week and month views, a row per technician with hours across, colour per person, job lengths, status filters with counts, a "to schedule" tray. Drag a job to another technician or time, or tap it to edit technician, time and length (works on a phone). A **Route** mode lists each technician's stops in order with a Google Maps route link. Moves are saved with row level security and rolled back if rejected.
+- **Home:** greeting, today's appointments with totals, workflow cards with counts and amounts, unpaid invoices.
+- **Navigation:** icon sidebar on desktop, large-target bottom bar on phones, avatars with a stable colour per person.
+- **Jobs:** create from a customer address and service, assign, set a length, track status. A service carries a checklist that is copied onto each job.
+- **Job page:** progress bar, the dispatcher's note for the technician highlighted, one big next-step button, checklist with progress, photos, parts, an activity timeline, customer tags, tap-to-call/text/email and a Navigate button.
+- **Quotes:** line items with optional extras, tax, validity date. The customer opens it in the portal, ticks the extras they want (total updates live), types their name to sign, and approves, asks for changes or declines. An approved quote becomes a job and a draft invoice with exactly what was accepted.
+- **Requests:** customers ask for work in the portal; staff turn a request into a quote or a job.
+- **Branding:** the owner sets a logo and a colour; the whole app, quotes and the customer portal use it.
+- **Invoices:** created from a job or a quote, editable while a draft, status flow `draft → sent → paid` (or void), CSV export.
+- **Card payments:** Stripe Checkout (test mode), by staff or by the customer from the portal. The return route re-fetches the session from Stripe and checks invoice id, currency, paid status and amount before marking anything paid.
 - **Team and portal invites:** single-use links, 7-day expiry.
 
 ## Security model
@@ -38,6 +41,9 @@ Authorization lives in the database, not only in the UI. A bug in the app code c
 - **Invites:** 256-bit random token, only its SHA-256 hash is stored, single use, expiry enforced inside a `SECURITY DEFINER` function.
 - **Privilege escalation blocked:** a user cannot change their own role or move rows to another company.
 - **Payments:** prices are read from the database when the Checkout Session is created; the browser never supplies an amount. Adaptive pricing is off so the charged amount equals the invoice.
+- **A customer cannot mark their own invoice paid.** Customers have no write access to invoices. After the server verifies the Stripe session it calls a database function with a secret only the server knows (only its SHA-256 hash is stored); the function also checks the invoice belongs to the caller.
+- **Quote approval is a database function, not a table write.** Totals are recomputed there from the extras the customer chose; drafts are invisible to customers; a quote can be answered once.
+- **Branding is safe by construction:** the colour is validated as a hex code in the database and in code, logos accept only PNG/JPG/WebP up to 1 MB, and only the owner can write into their company's folder.
 - **Private storage:** job photos sit in a private bucket and are shown through short-lived signed URLs; upload type and size are validated.
 - **Small hardening items:** open-redirect guard on the login `next` parameter, CSV formula-injection guard on export, `search_path` pinned on every `SECURITY DEFINER` function.
 
@@ -63,6 +69,7 @@ npm run dev
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Same page, the **publishable** key. Never use the secret key in this app |
 | `STRIPE_SECRET_KEY` | Stripe test mode → Developers → API keys (`sk_test_…`) |
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` locally |
+| `INVOICE_PAID_SECRET` | A long random string you generate. Its SHA-256 goes into the `app_secrets` table (see migration 0006); the plain value stays on the server |
 
 Apply the SQL in `supabase/migrations/` in order, using the Supabase SQL Editor:
 
@@ -71,6 +78,8 @@ Apply the SQL in `supabase/migrations/` in order, using the Supabase SQL Editor:
 3. `0003_invites.sql` invites and customer portal access
 4. `0004_location_access.sql` splits gate codes from addresses
 5. `0005_demo.sql` demo accounts configuration and `reset_demo()` (optional, see below)
+6. `0006_quotes_portal_branding.sql` job lengths, customer tags, branding and logo storage, requests, quotes, secret-gated payment confirmation. The file inserts the SHA-256 of the author's own `INVOICE_PAID_SECRET` (a hash, not the secret). For your own project generate a long random value, put it in `.env.local`, and replace the hash with its SHA-256
+7. `0007_demo_seed_v2.sql` richer demo data and portal access to the service list (optional)
 
 In Supabase → Authentication → Sign In / Providers → Email, turn **Confirm email** off for local development.
 
@@ -94,8 +103,8 @@ npm run typecheck
 npm run lint
 ```
 
-- **Unit tests** cover the open-redirect guard, CSV escaping, money formatting and invite tokens.
-- **RLS integration tests** (43) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, and invite abuse (reuse, expiry, guessed tokens, joining a second company).
+- **Unit tests** cover the open-redirect guard, CSV escaping, money formatting, invite tokens, quote totals and tax rounding, tag parsing, maps links and brand colour handling.
+- **RLS integration tests** (about 80) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, invite abuse (reuse, expiry, guessed tokens, joining a second company), quote approval rules, request spoofing, branding and logo permissions, and the payment confirmation secret.
 
 The RLS tests create users and companies in the project they run against and cannot delete them (that needs a server-side key). Run them against a development project, not production.
 
@@ -113,9 +122,10 @@ tests/                unit and RLS tests
 
 ## Known limits and roadmap
 
-- A customer cannot pay from the portal yet. That needs a Stripe webhook that updates invoices with a server-side service key, which this demo deliberately avoids. Today only staff start a card payment.
-- The schedule treats every job as one hour (no duration field yet) and drag and drop works with a mouse, not touch.
+- Card payment confirmation happens when the customer returns from Stripe. A Stripe webhook would also cover customers who close the tab before returning; it needs the same secret-gated function.
+- Drag and drop on the schedule needs a mouse; on touch devices a tap opens a dialog to change technician, time and length instead.
+- The Route mode links to Google Maps rather than embedding a map (no API key needed). A live map and route optimisation are next.
 - No offline mode for technicians in poor coverage. Planned: local outbox with idempotent replay.
-- No email, SMS or WhatsApp notifications.
-- No parts and stock tracking yet (tables exist, screens do not).
-- Technician role can update any column on their own job rows; a column-level restriction (status and checklist only) is a sensible next hardening step.
+- No email, SMS or WhatsApp notifications yet (quote sent, "on my way", payment received).
+- Parts and stock: parts can be shown on a job, but there is no screen to manage them yet.
+- The technician role can update any column on its own job rows; a column-level restriction (status and checklist only) is a sensible next hardening step.

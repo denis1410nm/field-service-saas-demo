@@ -79,7 +79,7 @@ export function GreetingAndToday({
             <Stat label="Total" value={today.length} />
             <Stat label="Remaining" value={remaining} dot="bg-blue-500" />
             <Stat label="Active" value={active} dot="bg-amber-500" />
-            <Stat label="Done" value={done} dot="bg-emerald-500" />
+            <Stat label="Done" value={done} dot="bg-brand-soft0" />
           </div>
         </div>
 

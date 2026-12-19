@@ -12,7 +12,7 @@ export default function Home() {
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center gap-8 px-6 py-16">
       <div className="flex flex-col gap-4">
-        <p className="text-sm font-medium uppercase tracking-wide text-emerald-700">
+        <p className="text-sm font-medium uppercase tracking-wide text-brand">
           Field Service Lite
         </p>
         <h1 className="text-4xl font-semibold tracking-tight">
@@ -41,7 +41,7 @@ export default function Home() {
                 <p className="mb-3 text-sm text-neutral-600 dark:text-neutral-400">
                   {d.text}
                 </p>
-                <button className="w-full rounded-lg bg-emerald-700 px-3 py-2 text-sm font-medium text-white hover:bg-emerald-800">
+                <button className="w-full rounded-lg bg-brand px-3 py-2 text-sm font-medium text-white hover:bg-brand-dark">
                   Enter as {d.title.toLowerCase()}
                 </button>
               </form>

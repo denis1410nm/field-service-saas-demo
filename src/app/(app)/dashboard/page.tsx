@@ -60,9 +60,9 @@ export default async function DashboardPage() {
       ? [
           { label: "To invoice", value: String(toInvoice), bar: "bg-violet-500", href: "/jobs?status=completed" },
           { label: "Awaiting payment", value: formatMoney(sum("sent")), bar: "bg-rose-500", href: "/invoices" },
-          { label: "Paid", value: formatMoney(sum("paid")), bar: "bg-emerald-500", href: "/invoices" },
+          { label: "Paid", value: formatMoney(sum("paid")), bar: "bg-brand-soft0", href: "/invoices" },
         ]
-      : [{ label: "Completed", value: String(count("completed")), bar: "bg-emerald-500", href: "/jobs?status=completed" }]),
+      : [{ label: "Completed", value: String(count("completed")), bar: "bg-brand-soft0", href: "/jobs?status=completed" }]),
   ];
 
   const todayJobs: TodayJob[] = jobs.map((j) => ({

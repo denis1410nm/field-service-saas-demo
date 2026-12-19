@@ -78,7 +78,7 @@ export default async function JobsPage({
               href={t.key === "all" ? "/jobs" : `/jobs?status=${t.key}`}
               className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-sm ${
                 active
-                  ? "border-emerald-700 bg-emerald-700 text-white"
+                  ? "border-brand bg-brand text-white"
                   : "border-neutral-300 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-900"
               }`}
             >

@@ -16,7 +16,7 @@ export const getSession = cache(async () => {
 
   const { data: profile } = await supabase
     .from("profiles")
-    .select("id, full_name, role, company_id, companies(name)")
+    .select("id, full_name, role, company_id, companies(name, brand_color, logo_url)")
     .eq("id", userData.user.id)
     .maybeSingle();
 
@@ -37,6 +37,8 @@ export const getSession = cache(async () => {
     role: profile.role as Role,
     fullName: (profile.full_name as string | null) ?? "",
     companyName: (company?.name as string | undefined) ?? "",
+    brandColor: (company?.brand_color as string | undefined) ?? "#047857",
+    logoUrl: (company?.logo_url as string | null | undefined) ?? null,
   };
 });
 

@@ -8,6 +8,7 @@ type Row = {
   status: string;
   scheduled_at: string | null;
   assigned_to: string | null;
+  duration_minutes: number;
   customers: { name: string } | null;
   locations: { address: string } | null;
 };
@@ -20,7 +21,7 @@ export default async function SchedulePage() {
     supabase
       .from("jobs")
       .select(
-        "id, title, status, scheduled_at, assigned_to, customers(name), locations(address)",
+        "id, title, status, scheduled_at, assigned_to, duration_minutes, customers(name), locations(address)",
       )
       .neq("status", "cancelled"),
     supabase.from("profiles").select("id, full_name, role"),
@@ -32,6 +33,7 @@ export default async function SchedulePage() {
     status: j.status,
     scheduledAt: j.scheduled_at,
     assignedTo: j.assigned_to,
+    durationMinutes: j.duration_minutes,
     customer: j.customers?.name ?? "",
     address: j.locations?.address ?? null,
   }));
@@ -47,7 +49,7 @@ export default async function SchedulePage() {
       <div>
         <h1 className="text-2xl font-semibold">Schedule</h1>
         <p className="text-sm text-neutral-600 dark:text-neutral-400">
-          Drag a job to a technician and time. Click a job to open it.
+          Drag a job to a technician and time, or click it to edit. Switch to Route to see the stops of each technician in order.
         </p>
       </div>
       <ScheduleBoard initialJobs={jobs} people={people} />

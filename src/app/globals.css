@@ -10,6 +10,10 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
+  /* Company brand colour: set per company via the --brand CSS variable. */
+  --color-brand: var(--brand, #047857);
+  --color-brand-dark: color-mix(in oklab, var(--brand, #047857) 82%, black);
+  --color-brand-soft: color-mix(in oklab, var(--brand, #047857) 10%, white);
 }
 
 @media (prefers-color-scheme: dark) {

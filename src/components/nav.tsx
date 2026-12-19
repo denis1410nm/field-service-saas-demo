@@ -4,8 +4,11 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarDays,
+  FileText,
+  Inbox,
   LayoutDashboard,
   Receipt,
+  Settings,
   ClipboardList,
   UserCog,
   Users,
@@ -20,7 +23,10 @@ export type NavKey =
   | "customers"
   | "services"
   | "invoices"
-  | "team";
+  | "team"
+  | "settings"
+  | "requests"
+  | "quotes";
 
 const ITEMS: Record<NavKey, { href: string; label: string; Icon: LucideIcon }> = {
   dashboard: { href: "/dashboard", label: "Home", Icon: LayoutDashboard },
@@ -30,6 +36,9 @@ const ITEMS: Record<NavKey, { href: string; label: string; Icon: LucideIcon }> =
   services: { href: "/services", label: "Services", Icon: ClipboardList },
   invoices: { href: "/invoices", label: "Invoices", Icon: Receipt },
   team: { href: "/team", label: "Team", Icon: UserCog },
+  settings: { href: "/settings", label: "Settings", Icon: Settings },
+  requests: { href: "/requests", label: "Requests", Icon: Inbox },
+  quotes: { href: "/quotes", label: "Quotes", Icon: FileText },
 };
 
 function useActive() {
@@ -51,7 +60,7 @@ export function SidebarNav({ keys }: { keys: NavKey[] }) {
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
               active
-                ? "bg-emerald-700 text-white"
+                ? "bg-brand text-white"
                 : "text-neutral-300 hover:bg-white/10 hover:text-white"
             }`}
           >
@@ -81,7 +90,7 @@ export function BottomNav({ keys }: { keys: NavKey[] }) {
             href={href}
             aria-current={active ? "page" : undefined}
             className={`flex min-h-14 min-w-[4.5rem] flex-1 flex-col items-center justify-center gap-0.5 px-2 py-2 text-[11px] font-medium ${
-              active ? "text-emerald-700" : "text-neutral-500"
+              active ? "text-brand" : "text-neutral-500"
             }`}
           >
             <Icon className="h-6 w-6" aria-hidden />

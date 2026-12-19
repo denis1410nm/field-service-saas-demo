@@ -30,6 +30,11 @@ export function NewCustomerForm() {
         <input name="address" required className={inputClass} />
       </Field>
       <div className="sm:col-span-2">
+        <Field label="Tags (comma separated, e.g. Gold member, Pets)">
+          <input name="tags" className={inputClass} />
+        </Field>
+      </div>
+      <div className="sm:col-span-2">
         <Field label="Access notes (gate code, pets, parking). Technician sees them only on an active job.">
           <input name="accessNotes" className={inputClass} />
         </Field>
@@ -43,7 +48,7 @@ export function NewCustomerForm() {
             {state.error}
           </p>
         )}
-        {state.ok && <p className="text-sm text-emerald-700">Saved.</p>}
+        {state.ok && <p className="text-sm text-brand">Saved.</p>}
       </div>
     </form>
   );

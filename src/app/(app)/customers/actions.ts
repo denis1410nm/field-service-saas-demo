@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getSession, isStaff } from "@/lib/session";
+import { parseTags } from "@/lib/tags";
 
 const schema = z.object({
   name: z.string().trim().min(2, "Enter the customer name.").max(120),
@@ -10,6 +11,7 @@ const schema = z.object({
   phone: z.string().trim().max(40),
   address: z.string().trim().min(5, "Enter the service address.").max(250),
   accessNotes: z.string().trim().max(500),
+  tags: z.string().max(200).default(""),
 });
 
 export type FormState = { error?: string; ok?: boolean };
@@ -32,6 +34,7 @@ export async function createCustomer(
       name: v.name,
       email: v.email || null,
       phone: v.phone || null,
+      tags: parseTags(v.tags),
     })
     .select("id")
     .single();
@@ -66,4 +69,22 @@ export async function createCustomer(
 
   revalidatePath("/customers");
   return { ok: true };
+}
+
+const tagsSchema = z.object({
+  customerId: z.string().uuid(),
+  tags: z.string().max(200),
+});
+
+export async function updateCustomerTags(formData: FormData) {
+  const { supabase, role } = await getSession();
+  if (!isStaff(role)) return;
+  const parsed = tagsSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return;
+
+  await supabase
+    .from("customers")
+    .update({ tags: parseTags(parsed.data.tags) })
+    .eq("id", parsed.data.customerId);
+  revalidatePath("/customers");
 }

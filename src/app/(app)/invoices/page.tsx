@@ -3,12 +3,14 @@ import { redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui";
+import { Avatar } from "@/components/avatar";
 
 type InvoiceRow = {
   id: string;
   status: string;
   total_cents: number;
   created_at: string;
+  customer_id: string;
   customers: { name: string } | null;
 };
 
@@ -25,7 +27,7 @@ export default async function InvoicesPage() {
 
   const { data } = await supabase
     .from("invoices")
-    .select("id, status, total_cents, created_at, customers(name)")
+    .select("id, status, total_cents, created_at, customer_id, customers(name)")
     .order("created_at", { ascending: false });
   const invoices = (data ?? []) as unknown as InvoiceRow[];
 
@@ -76,11 +78,14 @@ export default async function InvoicesPage() {
                   href={`/invoices/${i.id}`}
                   className="flex items-center justify-between gap-4 py-3 hover:opacity-80"
                 >
-                  <div>
+                  <div className="flex items-center gap-3">
+                    <Avatar id={i.customer_id} name={i.customers?.name} />
+                    <div>
                     <p className="font-medium">{i.customers?.name}</p>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400">
                       {formatDateTime(i.created_at)}
                     </p>
+                    </div>
                   </div>
                   <div className="flex items-center gap-3">
                     <span className="font-medium">

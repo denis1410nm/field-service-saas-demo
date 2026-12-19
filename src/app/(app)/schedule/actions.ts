@@ -8,6 +8,7 @@ const schema = z.object({
   jobId: z.string().uuid(),
   assignedTo: z.string().uuid().nullable(),
   scheduledAt: z.string().datetime().nullable(),
+  durationMinutes: z.number().int().min(15).max(720).multipleOf(15).optional(),
 });
 
 export type MoveResult = { ok: true } | { ok: false; error: string };
@@ -24,7 +25,7 @@ export async function rescheduleJob(
 
   const parsed = schema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Invalid move." };
-  const { jobId, assignedTo, scheduledAt } = parsed.data;
+  const { jobId, assignedTo, scheduledAt, durationMinutes } = parsed.data;
 
   const { data: job } = await supabase
     .from("jobs")
@@ -39,7 +40,12 @@ export async function rescheduleJob(
 
   const { data, error } = await supabase
     .from("jobs")
-    .update({ assigned_to: assignedTo, scheduled_at: scheduledAt, status })
+    .update({
+      assigned_to: assignedTo,
+      scheduled_at: scheduledAt,
+      status,
+      ...(durationMinutes ? { duration_minutes: durationMinutes } : {}),
+    })
     .eq("id", jobId)
     .select("id");
   if (error || !data?.length) return { ok: false, error: "Could not move the job." };
