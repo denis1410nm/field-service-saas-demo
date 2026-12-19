@@ -2,7 +2,13 @@
 
 A multi-tenant web app for small field-service businesses (HVAC, pool and hot tub, cleaning, maintenance). It replaces the spreadsheet-and-paper workflow with work orders, technician checklists, customer records, invoices and card payments.
 
+**Live demo:** https://field-service-saas-demo.vercel.app (no sign-up; pick owner, technician or customer on the home page)
+
 > **Status: concept project.** Built as a portfolio piece to show how I design and ship a secure multi-tenant SaaS. It is not a client engagement and has no production users. Stripe runs in test mode.
+
+![Jobs list](docs/screenshots/jobs.jpg)
+
+![Invoices](docs/screenshots/invoices.jpg)
 
 ## What it does
 
