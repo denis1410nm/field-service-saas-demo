@@ -1,36 +1,100 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Field Service Lite
 
-## Getting Started
+A multi-tenant web app for small field-service businesses (HVAC, pool and hot tub, cleaning, maintenance). It replaces the spreadsheet-and-paper workflow with work orders, technician checklists, customer records, invoices and card payments.
 
-First, run the development server:
+> **Status: concept project.** Built as a portfolio piece to show how I design and ship a secure multi-tenant SaaS. It is not a client engagement and has no production users. Stripe runs in test mode.
+
+## What it does
+
+| Role | Can do |
+| --- | --- |
+| **Owner** | Everything below, plus invite and manage the team |
+| **Dispatcher** | Customers, services, jobs, assignment, invoices |
+| **Technician** | See only assigned jobs; record visit steps, tick the checklist, add notes and photos |
+| **Customer** (portal) | See their own visits and invoices |
+
+- **Jobs:** create from a customer address and service, assign to a technician, track status. A service carries a checklist that is copied onto each job.
+- **Technician view:** step timeline (on my way, arrived, started, finished) with timestamps, checklist, notes, private photo upload.
+- **Invoices:** created from a job, editable while a draft, status flow `draft → sent → paid` (or void), CSV export.
+- **Card payments:** Stripe Checkout (test mode). The return route re-fetches the session from Stripe and checks invoice id, paid status and amount before marking anything paid.
+- **Team and portal invites:** single-use links, 7-day expiry.
+
+## Security model
+
+Authorization lives in the database, not only in the UI. A bug in the app code cannot leak another company's data because Postgres refuses the query.
+
+- **Row level security on every table.** Rows carry a `company_id`; policies compare it with the signed-in user's company.
+- **Roles enforced in policies**, not in React: technicians only read jobs assigned to them; customers only read their own jobs and invoices; only the owner can invite staff.
+- **Gate codes are separated from addresses.** A technician sees the address for an assigned job, but the access notes (`location_access`) only while the job is scheduled or in progress.
+- **Invites:** 256-bit random token, only its SHA-256 hash is stored, single use, expiry enforced inside a `SECURITY DEFINER` function.
+- **Privilege escalation blocked:** a user cannot change their own role or move rows to another company.
+- **Payments:** prices are read from the database when the Checkout Session is created; the browser never supplies an amount. Adaptive pricing is off so the charged amount equals the invoice.
+- **Private storage:** job photos sit in a private bucket and are shown through short-lived signed URLs; upload type and size are validated.
+- **Small hardening items:** open-redirect guard on the login `next` parameter, CSV formula-injection guard on export, `search_path` pinned on every `SECURITY DEFINER` function.
+
+## Stack
+
+Next.js (App Router, Server Actions) · TypeScript · Tailwind CSS · Supabase (Postgres, Auth, Storage) · Stripe Checkout · Zod · Vitest.
+
+## Run it locally
+
+Requires Node 22+, a free [Supabase](https://supabase.com) project and a Stripe account in **test mode**.
 
 ```bash
+npm install
+cp .env.local.example .env.local   # then fill in the values
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`.env.local`:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Variable | Where to find it |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Same page, the **publishable** key. Never use the secret key in this app |
+| `STRIPE_SECRET_KEY` | Stripe test mode → Developers → API keys (`sk_test_…`) |
+| `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` locally |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+Apply the SQL in `supabase/migrations/` in order, using the Supabase SQL Editor:
 
-## Learn More
+1. `0001_init.sql` schema, policies, private photo bucket
+2. `0002_fix_policy_recursion.sql` removes a policy cycle between customers and jobs
+3. `0003_invites.sql` invites and customer portal access
+4. `0004_location_access.sql` splits gate codes from addresses
 
-To learn more about Next.js, take a look at the following resources:
+In Supabase → Authentication → Sign In / Providers → Email, turn **Confirm email** off for local development.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Tests
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```bash
+npm test            # everything
+npm run test:unit   # pure functions
+npm run test:rls    # security tests against your Supabase project
+npm run typecheck
+npm run lint
+```
 
-## Deploy on Vercel
+- **Unit tests** cover the open-redirect guard, CSV escaping, money formatting and invite tokens.
+- **RLS integration tests** (39) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, and invite abuse (reuse, expiry, guessed tokens, joining a second company).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The RLS tests create users and companies in the project they run against and cannot delete them (that needs a server-side key). Run them against a development project, not production.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Project layout
+
+```
+src/app/(app)/        staff and technician screens (jobs, customers, services, invoices, team)
+src/app/portal/       customer portal
+src/app/join/[token]/ invite acceptance
+src/lib/session.ts    signed-in user, role and company; redirects when missing
+src/lib/supabase/     browser, server and proxy clients (cookie sessions)
+supabase/migrations/  schema and policies
+tests/                unit and RLS tests
+```
+
+## Known limits and roadmap
+
+- A customer cannot pay from the portal yet. That needs a Stripe webhook that updates invoices with a server-side service key, which this demo deliberately avoids. Today only staff start a card payment.
+- No offline mode for technicians in poor coverage. Planned: local outbox with idempotent replay.
+- No email, SMS or WhatsApp notifications.
+- No parts and stock tracking yet (tables exist, screens do not).
+- Technician role can update any column on their own job rows; a column-level restriction (status and checklist only) is a sensible next hardening step.

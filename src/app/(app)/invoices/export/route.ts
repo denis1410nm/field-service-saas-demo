@@ -1,12 +1,8 @@
 import { NextResponse } from "next/server";
 import { getSession, isStaff } from "@/lib/session";
+import { csvCell } from "@/lib/csv";
 
-// CSV cells starting with = + - @ can run as formulas in Excel; neutralise them.
-function cell(value: string | number | null) {
-  let s = value === null ? "" : String(value);
-  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
-  return `"${s.replace(/"/g, '""')}"`;
-}
+const cell = csvCell;
 
 export async function GET() {
   const { supabase, role } = await getSession();
