@@ -19,6 +19,9 @@ A multi-tenant web app for small field-service businesses (HVAC, pool and hot tu
 | **Technician** | See only assigned jobs; record visit steps, tick the checklist, add notes and photos |
 | **Customer** (portal) | See their own visits and invoices |
 
+- **Schedule board:** day and week views, a row per technician with hours across, colour per person, a "to schedule" tray, drag a job to another technician or time (saved to the database with row level security, rolled back if rejected).
+- **Home:** greeting, today's appointments with totals, workflow cards with counts and amounts (new, scheduled, in progress, to invoice, awaiting payment, paid), unpaid invoices.
+- **Navigation:** icon sidebar on desktop, large-target bottom bar on phones, filter tabs with counts on the jobs list, avatars with a stable colour per person.
 - **Jobs:** create from a customer address and service, assign to a technician, track status. A service carries a checklist that is copied onto each job.
 - **Technician view:** step timeline (on my way, arrived, started, finished) with timestamps, checklist, notes, private photo upload.
 - **Invoices:** created from a job, editable while a draft, status flow `draft → sent → paid` (or void), CSV export.
@@ -111,6 +114,7 @@ tests/                unit and RLS tests
 ## Known limits and roadmap
 
 - A customer cannot pay from the portal yet. That needs a Stripe webhook that updates invoices with a server-side service key, which this demo deliberately avoids. Today only staff start a card payment.
+- The schedule treats every job as one hour (no duration field yet) and drag and drop works with a mouse, not touch.
 - No offline mode for technicians in poor coverage. Planned: local outbox with idempotent replay.
 - No email, SMS or WhatsApp notifications.
 - No parts and stock tracking yet (tables exist, screens do not).

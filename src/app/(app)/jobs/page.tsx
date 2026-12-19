@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getSession, isStaff } from "@/lib/session";
 import { formatDateTime, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
+import { Avatar } from "@/components/avatar";
 import { Card, primaryButton } from "@/components/ui";
 
 type JobRow = {
@@ -8,21 +9,47 @@ type JobRow = {
   title: string;
   status: string;
   scheduled_at: string | null;
+  assigned_to: string | null;
   customers: { name: string } | null;
   locations: { address: string } | null;
   assignee: { full_name: string | null } | null;
 };
 
-export default async function JobsPage() {
+const TABS = [
+  { key: "all", label: "All" },
+  { key: "unassigned", label: "Unassigned" },
+  { key: "new", label: "New" },
+  { key: "scheduled", label: "Scheduled" },
+  { key: "in_progress", label: "In progress" },
+  { key: "completed", label: "Completed" },
+  { key: "cancelled", label: "Cancelled" },
+] as const;
+
+function matches(job: JobRow, tab: string) {
+  if (tab === "all") return true;
+  if (tab === "unassigned") {
+    return !job.assigned_to && job.status !== "completed" && job.status !== "cancelled";
+  }
+  return job.status === tab;
+}
+
+export default async function JobsPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ status?: string }>;
+}) {
+  const { status } = await searchParams;
+  const tab = TABS.some((t) => t.key === status) ? status! : "all";
   const { supabase, role } = await getSession();
 
   const { data } = await supabase
     .from("jobs")
     .select(
-      "id, title, status, scheduled_at, customers(name), locations(address), assignee:profiles!jobs_assigned_to_fkey(full_name)",
+      "id, title, status, scheduled_at, assigned_to, customers(name), locations(address), assignee:profiles!jobs_assigned_to_fkey(full_name)",
     )
     .order("scheduled_at", { ascending: true, nullsFirst: true });
-  const jobs = (data ?? []) as unknown as JobRow[];
+  const all = (data ?? []) as unknown as JobRow[];
+  const jobs = all.filter((j) => matches(j, tab));
 
   return (
     <>
@@ -35,10 +62,43 @@ export default async function JobsPage() {
         )}
       </div>
 
-      <Card>
+      <div
+        role="tablist"
+        aria-label="Filter jobs"
+        className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:px-0"
+      >
+        {TABS.map((t) => {
+          const n = all.filter((j) => matches(j, t.key)).length;
+          const active = t.key === tab;
+          return (
+            <Link
+              key={t.key}
+              role="tab"
+              aria-selected={active}
+              href={t.key === "all" ? "/jobs" : `/jobs?status=${t.key}`}
+              className={`flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-2 text-sm ${
+                active
+                  ? "border-emerald-700 bg-emerald-700 text-white"
+                  : "border-neutral-300 hover:bg-neutral-50 dark:border-neutral-700 dark:hover:bg-neutral-900"
+              }`}
+            >
+              {t.label}
+              <span
+                className={`rounded-full px-1.5 text-xs tabular-nums ${
+                  active ? "bg-white/20" : "bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300"
+                }`}
+              >
+                {n}
+              </span>
+            </Link>
+          );
+        })}
+      </div>
+
+      <Card className="p-0">
         {jobs.length === 0 ? (
-          <p className="text-neutral-600 dark:text-neutral-400">
-            No jobs yet.
+          <p className="p-6 text-center text-neutral-600 dark:text-neutral-400">
+            No jobs here.
           </p>
         ) : (
           <ul className="divide-y divide-neutral-200 dark:divide-neutral-800">
@@ -46,19 +106,18 @@ export default async function JobsPage() {
               <li key={j.id}>
                 <Link
                   href={`/jobs/${j.id}`}
-                  className="flex items-center justify-between gap-4 py-3 hover:opacity-80"
+                  className="flex items-center gap-4 px-5 py-4 hover:bg-neutral-50 dark:hover:bg-neutral-900"
                 >
-                  <div>
-                    <p className="font-medium">{j.title}</p>
-                    <p className="text-sm text-neutral-600 dark:text-neutral-400">
+                  <Avatar id={j.assigned_to} name={j.assignee?.full_name} />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-medium">{j.title}</p>
+                    <p className="truncate text-sm text-neutral-600 dark:text-neutral-400">
                       {j.customers?.name} ·{" "}
                       {j.locations?.address ?? "Address hidden once the job is finished"}
                     </p>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400">
                       {formatDateTime(j.scheduled_at)}
-                      {j.assignee?.full_name
-                        ? ` · ${j.assignee.full_name}`
-                        : " · Unassigned"}
+                      {j.assignee?.full_name ? "" : " · Unassigned"}
                     </p>
                   </div>
                   <span
