@@ -1,5 +1,5 @@
+import { Time } from "@/components/time";
 import { getPortalSession } from "@/lib/portal";
-import { formatDateTime } from "@/lib/format";
 import { Card } from "@/components/ui";
 import { RequestForm } from "./request-form";
 
@@ -58,7 +58,7 @@ export default async function RequestsPage() {
                 <div>
                   <p className="font-medium">{r.services?.name ?? "Service request"}</p>
                   <p className="text-sm">{r.description}</p>
-                  <p className="text-xs text-neutral-500">{formatDateTime(r.created_at)}</p>
+                  <p className="text-xs text-neutral-500"><Time value={r.created_at} /></p>
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-medium ${STATUS[r.status].style}`}>
                   {STATUS[r.status].label}

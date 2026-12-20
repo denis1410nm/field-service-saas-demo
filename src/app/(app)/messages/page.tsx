@@ -1,6 +1,6 @@
+import { Time } from "@/components/time";
 import { redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
-import { formatDateTime } from "@/lib/format";
 import { Card, inputClass, primaryButton } from "@/components/ui";
 import { saveNotificationSettings, sendNow } from "./actions";
 import { NOTIFICATION_KINDS } from "./kinds";
@@ -58,7 +58,7 @@ export default async function MessagesPage() {
                       </span>
                     </summary>
                     <p className="mt-2 text-xs text-neutral-500">
-                      {m.channel === "sms" ? "Text" : "Email"} to {m.to_address} · {formatDateTime(m.created_at)}
+                      {m.channel === "sms" ? "Text" : "Email"} to {m.to_address} · <Time value={m.created_at} />
                     </p>
                     <p className="mt-2 whitespace-pre-line rounded-lg bg-neutral-50 p-3 text-sm dark:bg-neutral-900">
                       {m.body}

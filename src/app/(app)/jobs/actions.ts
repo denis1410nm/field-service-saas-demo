@@ -13,7 +13,7 @@ const createSchema = z.object({
   assignedTo: z.string().uuid().or(z.literal("")),
   title: z.string().trim().min(2, "Enter a job title.").max(160),
   description: z.string().trim().max(2000),
-  scheduledAt: z.string(),
+  scheduledAt: z.string().datetime().or(z.literal("")),
   durationMinutes: z.coerce.number().int().min(15).max(720).multipleOf(15).default(60),
 });
 

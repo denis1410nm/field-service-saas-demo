@@ -1,7 +1,8 @@
 "use client";
 
+import { Time } from "@/components/time";
 import { useActionState, useState } from "react";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { brandStyle } from "@/lib/brand";
 import { quoteTotals, QUOTE_STATUS_LABEL, QUOTE_STATUS_STYLE, type QuoteItem } from "@/lib/quotes";
 import { inputClass } from "@/components/ui";
@@ -193,7 +194,7 @@ export function QuoteView({ company, quote, customer, items, respond }: QuoteVie
           <div className="mt-6 rounded-xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-900">
             <p className="text-xs uppercase tracking-wide">Approved</p>
             <p className="font-serif text-2xl italic">{quote.signatureName}</p>
-            <p className="text-xs">{quote.respondedAt ? formatDateTime(quote.respondedAt) : ""}</p>
+            <p className="text-xs">{quote.respondedAt ? <Time value={quote.respondedAt} /> : ""}</p>
           </div>
         )}
         {quote.status === "changes_requested" && quote.customerMessage && (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { createJob, type FormState } from "../actions";
 import { Field, inputClass, primaryButton } from "@/components/ui";
 
@@ -19,6 +19,8 @@ export function NewJobForm({
     createJob,
     {},
   );
+
+  const [when, setWhen] = useState("");
 
   return (
     <form action={action} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -53,7 +55,14 @@ export function NewJobForm({
         </select>
       </Field>
       <Field label="Scheduled for">
-        <input name="scheduledAt" type="datetime-local" className={inputClass} />
+        <input
+          type="datetime-local"
+          className={inputClass}
+          onChange={(e) => setWhen(e.target.value)}
+          value={when}
+        />
+        {/* Converted here: only the browser knows which time zone was meant. */}
+        <input type="hidden" name="scheduledAt" value={when ? new Date(when).toISOString() : ""} />
       </Field>
       <Field label="Length">
         <select name="durationMinutes" defaultValue="60" className={inputClass}>

@@ -1,6 +1,7 @@
+import { Time } from "@/components/time";
 import Link from "next/link";
 import { getPortalSession } from "@/lib/portal";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui";
 
 type Row = { id: string; status: string; total_cents: number; created_at: string; paid_at: string | null };
@@ -43,7 +44,7 @@ export default async function PortalInvoicesPage() {
                   className="flex items-center gap-4 px-5 py-4 hover:bg-neutral-50 dark:hover:bg-neutral-900"
                 >
                   <p className="flex-1 text-sm text-neutral-600 dark:text-neutral-400">
-                    {formatDateTime(i.created_at)}
+                    <Time value={i.created_at} />
                   </p>
                   <span className="font-medium tabular-nums">{formatMoney(i.total_cents)}</span>
                   <span className={`rounded-full px-2.5 py-1 text-xs font-medium ${STYLE[i.status].style}`}>

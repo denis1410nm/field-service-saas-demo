@@ -1,7 +1,8 @@
+import { Time } from "@/components/time";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getPortalSession } from "@/lib/portal";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui";
 import { startPortalPayment } from "../../actions";
 import { loadInvoiceDue } from "@/lib/checkout";
@@ -44,8 +45,8 @@ export default async function PortalInvoicePage({
       <div>
         <h1 className="text-2xl font-semibold">Invoice</h1>
         <p className="text-sm text-neutral-600 dark:text-neutral-400">
-          {formatDateTime(invoice.created_at as string)}
-          {invoice.paid_at ? ` · paid ${formatDateTime(invoice.paid_at as string)}` : ""}
+          <Time value={invoice.created_at as string} />
+          {invoice.paid_at ? (<> · paid <Time value={invoice.paid_at as string} /></>) : ""}
         </p>
       </div>
 

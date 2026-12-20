@@ -1,5 +1,6 @@
+import { Time } from "@/components/time";
 import { getPortalSession } from "@/lib/portal";
-import { formatDateTime, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
+import { STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
 import { Card } from "@/components/ui";
 import { everyLabel } from "@/lib/plans";
 
@@ -24,7 +25,7 @@ function Group({ title, list }: { title: string; list: PortalJob[] }) {
               <div>
                 <p className="font-medium">{j.title}</p>
                 <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                  {formatDateTime(j.scheduled_at)}
+                  <Time value={j.scheduled_at} />
                   {j.locations?.address ? ` · ${j.locations.address}` : ""}
                 </p>
               </div>

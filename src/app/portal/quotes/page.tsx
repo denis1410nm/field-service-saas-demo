@@ -1,6 +1,7 @@
+import { Time } from "@/components/time";
 import Link from "next/link";
 import { getPortalSession } from "@/lib/portal";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { QUOTE_STATUS_LABEL, QUOTE_STATUS_STYLE } from "@/lib/quotes";
 import { Card } from "@/components/ui";
 
@@ -36,7 +37,7 @@ export default async function PortalQuotesPage() {
                       #{q.number} · {q.title}
                     </p>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                      {q.sent_at ? formatDateTime(q.sent_at) : ""}
+                      {q.sent_at ? <Time value={q.sent_at} /> : ""}
                     </p>
                   </div>
                   <span className="font-medium tabular-nums">{formatMoney(q.total_cents)}</span>

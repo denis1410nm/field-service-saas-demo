@@ -1,7 +1,8 @@
+import { Time } from "@/components/time";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui";
 import { Avatar } from "@/components/avatar";
 
@@ -92,7 +93,7 @@ export default async function InvoicesPage() {
                     <div>
                     <p className="font-medium">{i.customers?.name}</p>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                      {formatDateTime(i.created_at)}
+                      <Time value={i.created_at} />
                     </p>
                     </div>
                   </div>

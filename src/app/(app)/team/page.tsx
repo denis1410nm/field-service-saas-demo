@@ -1,6 +1,6 @@
+import { Time } from "@/components/time";
 import { redirect } from "next/navigation";
 import { getSession } from "@/lib/session";
-import { formatDateTime } from "@/lib/format";
 import { Card } from "@/components/ui";
 import { Avatar } from "@/components/avatar";
 import { StaffInviteForm } from "@/components/invite-form";
@@ -57,7 +57,7 @@ export default async function TeamPage() {
               <li key={i.id} className="flex justify-between">
                 <span className="capitalize">{i.role}</span>
                 <span className="text-neutral-600 dark:text-neutral-400">
-                  expires {formatDateTime(i.expires_at)}
+                  expires <Time value={i.expires_at} />
                 </span>
               </li>
             ))}

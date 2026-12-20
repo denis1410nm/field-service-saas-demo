@@ -1,7 +1,7 @@
+import { Time } from "@/components/time";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
-import { formatDateTime } from "@/lib/format";
 import { Avatar } from "@/components/avatar";
 import { Card, primaryButton } from "@/components/ui";
 import { createJobFromRequest, declineRequest } from "./actions";
@@ -62,7 +62,7 @@ export default async function RequestsPage() {
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${STATUS[r.status].style}`}>
                       {STATUS[r.status].label}
                     </span>
-                    <span className="text-xs text-neutral-500">{formatDateTime(r.created_at)}</span>
+                    <span className="text-xs text-neutral-500"><Time value={r.created_at} /></span>
                   </div>
                   <p className="text-sm font-medium">{r.services?.name ?? "Service not chosen"}</p>
                   <p className="mt-1 whitespace-pre-line text-sm">{r.description}</p>

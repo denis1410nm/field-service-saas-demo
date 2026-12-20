@@ -1,7 +1,8 @@
+import { Time } from "@/components/time";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { QUOTE_STATUS_LABEL, QUOTE_STATUS_STYLE } from "@/lib/quotes";
 import { Avatar } from "@/components/avatar";
 import { Card, primaryButton } from "@/components/ui";
@@ -73,7 +74,7 @@ export default async function QuotesPage() {
                       #{q.number} · {q.title}
                     </p>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                      {q.customers?.name} · {formatDateTime(q.created_at)}
+                      {q.customers?.name} · <Time value={q.created_at} />
                     </p>
                   </div>
                   <span className="font-medium tabular-nums">{formatMoney(q.total_cents)}</span>

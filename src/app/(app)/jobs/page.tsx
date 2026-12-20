@@ -1,6 +1,7 @@
+import { Time } from "@/components/time";
 import Link from "next/link";
 import { getSession, isStaff } from "@/lib/session";
-import { formatDateTime, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
+import { STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
 import { Avatar } from "@/components/avatar";
 import { Card, primaryButton } from "@/components/ui";
 import { ShareLocation } from "@/components/share-location";
@@ -130,7 +131,7 @@ export default async function JobsPage({
                       {j.locations?.address ?? "Address hidden once the job is finished"}
                     </p>
                     <p className="text-sm text-neutral-600 dark:text-neutral-400">
-                      {formatDateTime(j.scheduled_at)}
+                      <Time value={j.scheduled_at} />
                       {j.assignee?.full_name ? "" : " · Unassigned"}
                     </p>
                   </div>

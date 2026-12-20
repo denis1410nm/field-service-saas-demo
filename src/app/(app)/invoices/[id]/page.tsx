@@ -1,7 +1,8 @@
+import { Time } from "@/components/time";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
-import { formatDateTime, formatMoney } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { Card, inputClass, primaryButton } from "@/components/ui";
 import { addInvoiceItem, recordPayment, setInvoiceStatus, startCardPayment } from "../actions";
 import { loadInvoiceDue } from "@/lib/checkout";
@@ -70,9 +71,9 @@ export default async function InvoicePage({
           Invoice for {invoice.customers?.name}
         </h1>
         <p className="text-sm text-neutral-600 dark:text-neutral-400">
-          Created {formatDateTime(invoice.created_at)} ·{" "}
+          Created <Time value={invoice.created_at} /> ·{" "}
           <span className="capitalize">{invoice.status}</span>
-          {invoice.paid_at ? ` · paid ${formatDateTime(invoice.paid_at)}` : ""}
+          {invoice.paid_at ? (<> · paid <Time value={invoice.paid_at} /></>) : ""}
         </p>
         {invoice.job_id && (
           <Link
@@ -148,7 +149,7 @@ export default async function InvoicePage({
                   <span>
                     <span className="capitalize">{p.method}</span>
                     {p.note ? ` · ${p.note}` : ""}
-                    <span className="text-neutral-500"> · {formatDateTime(p.created_at)}</span>
+                    <span className="text-neutral-500"> · <Time value={p.created_at} /></span>
                   </span>
                   <span className="tabular-nums">{formatMoney(p.amount_cents)}</span>
                 </li>

@@ -1,3 +1,4 @@
+import { Time } from "@/components/time";
 import { addPart, removePart } from "../part-actions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -18,7 +19,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { getSession, isStaff } from "@/lib/session";
-import { formatDateTime, formatMoney, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
+import { formatMoney, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
 import { searchUrl } from "@/lib/maps";
 import { Avatar } from "@/components/avatar";
 import { Card, inputClass, primaryButton } from "@/components/ui";
@@ -206,7 +207,7 @@ export default async function JobPage({
           <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-600 dark:text-neutral-400">
             <span className="inline-flex items-center gap-1.5">
               <Clock className="h-4 w-4" aria-hidden />
-              {formatDateTime(job.scheduled_at)} · {durationLabel(job.duration_minutes)}
+              <Time value={job.scheduled_at} /> · {durationLabel(job.duration_minutes)}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <Avatar id={job.assigned_to} name={job.assignee?.full_name} size="sm" />
@@ -269,7 +270,7 @@ export default async function JobPage({
                   >
                     <s.Icon className={`h-5 w-5 ${at ? "text-brand" : "text-neutral-400"}`} aria-hidden />
                     <p className="mt-1 font-medium">{s.label}</p>
-                    <p className="text-xs text-neutral-500">{at ? formatDateTime(at) : "Waiting"}</p>
+                    <p className="text-xs text-neutral-500">{at ? <Time value={at} /> : "Waiting"}</p>
                   </li>
                 );
               })}
@@ -430,7 +431,7 @@ export default async function JobPage({
                     <p className="text-sm font-medium">{e.text}</p>
                     {e.body && <p className="text-sm">{e.body}</p>}
                     <p className="text-xs text-neutral-500">
-                      {e.by ?? "Unknown"} · {formatDateTime(e.at)}
+                      {e.by ?? "Unknown"} · <Time value={e.at} />
                     </p>
                   </li>
                 ))}
