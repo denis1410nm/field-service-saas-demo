@@ -105,7 +105,7 @@ export default async function QuotePage({
       )}
 
       {editable && (
-        <div className="grid gap-6 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <Card>
             <h2 className="mb-3 font-medium">Details</h2>
             <form action={updateQuoteMeta} className="flex flex-col gap-3">

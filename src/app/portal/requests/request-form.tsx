@@ -22,7 +22,7 @@ export function RequestForm({
   const today = new Date().toISOString().slice(0, 10);
 
   return (
-    <form ref={ref} action={action} className="grid gap-4 sm:grid-cols-2">
+    <form ref={ref} action={action} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       {services.length > 0 && (
         <Field label="What do you need?">
           <select name="serviceId" className={inputClass} defaultValue="">

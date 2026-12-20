@@ -104,8 +104,8 @@ export function QuoteView({ company, quote, customer, items, respond }: QuoteVie
           <thead className="text-left text-neutral-500">
             <tr className="border-b border-neutral-200">
               <th className="pb-2 font-normal">Item</th>
-              <th className="pb-2 text-right font-normal">Qty</th>
-              <th className="pb-2 text-right font-normal">Price</th>
+              <th className="hidden pb-2 text-right font-normal sm:table-cell">Qty</th>
+              <th className="hidden pb-2 text-right font-normal sm:table-cell">Price</th>
               <th className="pb-2 text-right font-normal">Amount</th>
             </tr>
           </thead>
@@ -138,6 +138,9 @@ export function QuoteView({ company, quote, customer, items, respond }: QuoteVie
                       )}
                       <div className={off ? "text-neutral-400" : ""}>
                         <p className="font-medium">{i.description}</p>
+                        <p className="text-xs tabular-nums text-neutral-500 sm:hidden">
+                          {i.quantity} × {formatMoney(i.unit_price_cents)}
+                        </p>
                         {i.optional && (
                           <p className="text-xs text-neutral-500">
                             Optional {canRespond ? "- tick to include" : i.selected ? "- included" : "- not included"}
@@ -146,11 +149,11 @@ export function QuoteView({ company, quote, customer, items, respond }: QuoteVie
                       </div>
                     </div>
                   </td>
-                  <td className={`py-3 text-right ${off ? "text-neutral-400" : ""}`}>{i.quantity}</td>
-                  <td className={`py-3 text-right tabular-nums ${off ? "text-neutral-400" : ""}`}>
+                  <td className={`hidden py-3 pl-3 text-right sm:table-cell ${off ? "text-neutral-400" : ""}`}>{i.quantity}</td>
+                  <td className={`hidden py-3 pl-3 text-right tabular-nums sm:table-cell ${off ? "text-neutral-400" : ""}`}>
                     {formatMoney(i.unit_price_cents)}
                   </td>
-                  <td className={`py-3 text-right tabular-nums ${off ? "text-neutral-400 line-through" : ""}`}>
+                  <td className={`py-3 pl-3 text-right tabular-nums ${off ? "text-neutral-400 line-through" : ""}`}>
                     {formatMoney(i.quantity * i.unit_price_cents)}
                   </td>
                 </tr>

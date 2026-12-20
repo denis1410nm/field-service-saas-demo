@@ -249,7 +249,7 @@ export default async function JobPage({
         </div>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <div className="flex flex-col gap-6 lg:col-span-2">
           <Card>
             <h2 className="mb-3 font-medium">Visit progress</h2>

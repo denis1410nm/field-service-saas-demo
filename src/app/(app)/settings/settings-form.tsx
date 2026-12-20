@@ -21,7 +21,7 @@ export function SettingsForm({ initial }: { initial: Initial }) {
   const [color, setColor] = useState(initial.brandColor);
 
   return (
-    <form action={action} className="grid gap-5 sm:grid-cols-2">
+    <form action={action} className="grid grid-cols-1 gap-5 sm:grid-cols-2">
       <Field label="Company name">
         <input name="name" required defaultValue={initial.name} className={inputClass} />
       </Field>

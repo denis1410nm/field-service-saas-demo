@@ -16,7 +16,7 @@ export function NewCustomerForm() {
   }, [state]);
 
   return (
-    <form ref={formRef} action={action} className="grid gap-4 sm:grid-cols-2">
+    <form ref={formRef} action={action} className="grid grid-cols-1 gap-4 sm:grid-cols-2">
       <Field label="Name">
         <input name="name" required className={inputClass} />
       </Field>

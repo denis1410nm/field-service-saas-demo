@@ -15,7 +15,7 @@ export function NewQuoteForm({
 }) {
   const [state, action, pending] = useActionState<QuoteFormState, FormData>(createQuote, {});
   return (
-    <form action={action} className="grid gap-4">
+    <form action={action} className="grid grid-cols-1 gap-4">
       <input type="hidden" name="requestId" value={defaults.requestId} />
       <Field label="Customer address">
         <select name="locationId" required defaultValue={defaults.locationId} className={inputClass}>
