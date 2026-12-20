@@ -1,5 +1,6 @@
 "use server";
 
+import { depositCents } from "@/lib/payments";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -81,6 +82,7 @@ const metaSchema = z.object({
   terms: z.string().trim().max(2000),
   taxPercent: z.coerce.number().min(0).max(30),
   validUntil: z.string(),
+  depositPercent: z.coerce.number().int().min(0).max(100).default(0),
 });
 
 export async function updateQuoteMeta(formData: FormData) {
@@ -98,6 +100,7 @@ export async function updateQuoteMeta(formData: FormData) {
       terms: v.terms || null,
       tax_bps: Math.round(v.taxPercent * 100),
       valid_until: v.validUntil || null,
+      deposit_percent: v.depositPercent,
     })
     .eq("id", v.quoteId)
     .in("status", ["draft", "changes_requested"]);
@@ -182,7 +185,7 @@ export async function convertQuoteToJob(formData: FormData) {
 
   const { data: quote } = await supabase
     .from("quotes")
-    .select("id, status, job_id, customer_id, location_id, title, intro, tax_bps, request_id")
+    .select("id, status, job_id, customer_id, location_id, title, intro, tax_bps, request_id, deposit_percent")
     .eq("id", id.data)
     .single();
   if (!quote || quote.status !== "approved") return;
@@ -219,6 +222,7 @@ export async function convertQuoteToJob(formData: FormData) {
       job_id: job.id,
       customer_id: quote.customer_id,
       total_cents: totals.total,
+      deposit_cents: depositCents(totals.total, quote.deposit_percent as number),
     })
     .select("id")
     .single();

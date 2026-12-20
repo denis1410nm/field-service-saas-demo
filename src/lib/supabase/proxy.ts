@@ -2,7 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
 // Routes anyone can open without signing in.
-const PUBLIC_PREFIXES = ["/login", "/auth", "/demo"];
+const PUBLIC_PREFIXES = ["/login", "/auth", "/demo", "/book/", "/sw.js", "/manifest.webmanifest"];
 
 export async function updateSession(request: NextRequest) {
   let response = NextResponse.next({ request });

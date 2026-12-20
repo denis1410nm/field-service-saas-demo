@@ -1,6 +1,7 @@
 import { getPortalSession } from "@/lib/portal";
 import { formatDateTime, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
 import { Card } from "@/components/ui";
+import { everyLabel } from "@/lib/plans";
 
 type PortalJob = {
   id: string;
@@ -41,6 +42,11 @@ function Group({ title, list }: { title: string; list: PortalJob[] }) {
 export default async function AppointmentsPage() {
   const { supabase, customer } = await getPortalSession();
 
+  const { data: plans } = await supabase
+    .from("maintenance_plans")
+    .select("id, name, every_count, every_unit, next_date")
+    .eq("active", true);
+
   const { data } = await supabase
     .from("jobs")
     .select("id, title, status, scheduled_at, locations(address)")
@@ -56,6 +62,16 @@ export default async function AppointmentsPage() {
         <h1 className="text-2xl font-semibold">Hello, {customer.name}</h1>
         <p className="text-sm text-neutral-600 dark:text-neutral-400">Your service visits</p>
       </div>
+      {(plans ?? []).length > 0 && (
+        <Card>
+          <h2 className="mb-2 font-medium">Your maintenance plan</h2>
+          {(plans ?? []).map((plan) => (
+            <p key={plan.id} className="text-sm">
+              <span className="font-medium">{plan.name}</span> · {everyLabel(plan.every_count, plan.every_unit)}
+            </p>
+          ))}
+        </Card>
+      )}
       <Group title="Upcoming" list={upcoming} />
       <Group title="Past visits" list={past} />
     </>

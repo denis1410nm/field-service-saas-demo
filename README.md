@@ -14,8 +14,8 @@ A multi-tenant web app for small field-service businesses (HVAC, pool and hot tu
 
 | Role | Can do |
 | --- | --- |
-| **Owner** | Everything below, plus the team and company branding |
-| **Dispatcher** | Schedule, requests, quotes, customers, services, jobs, invoices |
+| **Owner** | Everything below, plus reports, the team, labor costs, message settings, online booking and branding |
+| **Dispatcher** | Schedule, live map, requests, quotes, customers, services, jobs, maintenance plans, price book, invoices, messages |
 | **Technician** | See only assigned jobs; record visit steps, tick the checklist, add notes and photos |
 | **Customer** (portal) | Appointments, requests, quotes to approve and sign, invoices to pay, contact |
 
@@ -30,6 +30,14 @@ A multi-tenant web app for small field-service businesses (HVAC, pool and hot tu
 - **Invoices:** created from a job or a quote, editable while a draft, status flow `draft → sent → paid` (or void), CSV export.
 - **Card payments:** Stripe Checkout (test mode), by staff or by the customer from the portal. The return route re-fetches the session from Stripe and checks invoice id, currency, paid status and amount before marking anything paid.
 - **Team and portal invites:** single-use links, 7-day expiry.
+- **Maintenance plans:** repeat visits every N weeks or months; visits are booked ahead automatically, each one exactly once.
+- **Messages:** booking, day-before reminder, "on the way", quote, invoice, overdue, receipt and review request. Email goes through Resend and texts through Twilio when their keys are set; without keys (and always in the demo) they are shown as simulated.
+- **Online booking:** a public page per company (`/book/your-company`) that creates a request. Rate limited, with a bot trap.
+- **Live map:** today's visits in driving order (Leaflet and OpenStreetMap), technicians who choose to share their location, and one-click reordering of a route by nearest stop.
+- **Offline for technicians:** unfinished jobs are saved on the phone; steps, checklist ticks and notes made without signal are sent later with their real times. Signing out wipes the saved copies.
+- **Price book and stock:** prices and costs, parts added to jobs, stock counted down, low-stock warning.
+- **Payments:** deposits from a quote, partial payments by cash, check or bank, card payments of what is due, and CSV export for QuickBooks or Xero.
+- **Reports:** money per month, outstanding and overdue, quote win rate, revenue by service, and hours, labor, parts and profit per technician.
 
 ## Security model
 
@@ -40,6 +48,7 @@ Authorization lives in the database, not only in the UI. A bug in the app code c
 - **Gate codes are separated from addresses.** A technician sees the address for an assigned job, but the access notes (`location_access`) only while the job is scheduled or in progress.
 - **Invites:** 256-bit random token, only its SHA-256 hash is stored, single use, expiry enforced inside a `SECURITY DEFINER` function.
 - **Privilege escalation blocked:** a user cannot change their own role or move rows to another company.
+- **New operations rules live in the database:** job parts take their price from the price book, messages are queued by triggers and cannot be written through the API, a payment cannot exceed the balance, and the public booking function never attaches to an existing customer.
 - **Payments:** prices are read from the database when the Checkout Session is created; the browser never supplies an amount. Adaptive pricing is off so the charged amount equals the invoice.
 - **A customer cannot mark their own invoice paid.** Customers have no write access to invoices. After the server verifies the Stripe session it calls a database function with a secret only the server knows (only its SHA-256 hash is stored); the function also checks the invoice belongs to the caller.
 - **Quote approval is a database function, not a table write.** Totals are recomputed there from the extras the customer chose; drafts are invisible to customers; a quote can be answered once.
@@ -49,7 +58,7 @@ Authorization lives in the database, not only in the UI. A bug in the app code c
 
 ## Stack
 
-Next.js (App Router, Server Actions) · TypeScript · Tailwind CSS · Supabase (Postgres, Auth, Storage) · Stripe Checkout · Zod · Vitest.
+Next.js (App Router, Server Actions) · TypeScript · Tailwind CSS · Supabase (Postgres, Auth, Storage) · Stripe Checkout · Leaflet · Zod · Vitest.
 
 ## Run it locally
 
@@ -69,6 +78,8 @@ npm run dev
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Same page, the **publishable** key. Never use the secret key in this app |
 | `STRIPE_SECRET_KEY` | Stripe test mode → Developers → API keys (`sk_test_…`) |
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` locally |
+| `RESEND_API_KEY`, `EMAIL_FROM` | Optional: real email |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional: real text messages |
 | `INVOICE_PAID_SECRET` | A long random string you generate. Its SHA-256 goes into the `app_secrets` table (see migration 0006); the plain value stays on the server |
 
 Apply the SQL in `supabase/migrations/` in order, using the Supabase SQL Editor:
@@ -80,6 +91,8 @@ Apply the SQL in `supabase/migrations/` in order, using the Supabase SQL Editor:
 5. `0005_demo.sql` demo accounts configuration and `reset_demo()` (optional, see below)
 6. `0006_quotes_portal_branding.sql` job lengths, customer tags, branding and logo storage, requests, quotes, secret-gated payment confirmation. The file inserts the SHA-256 of the author's own `INVOICE_PAID_SECRET` (a hash, not the secret). For your own project generate a long random value, put it in `.env.local`, and replace the hash with its SHA-256
 7. `0007_demo_seed_v2.sql` richer demo data and portal access to the service list (optional)
+8. `0008_operations.sql` plans, messages, online booking, payments, map positions
+9. `0009_demo_seed_v3.sql` demo data for them (needs 0007)
 
 In Supabase → Authentication → Sign In / Providers → Email, turn **Confirm email** off for local development.
 
@@ -104,7 +117,7 @@ npm run lint
 ```
 
 - **Unit tests** cover the open-redirect guard, CSV escaping, money formatting, invite tokens, quote totals and tax rounding, tag parsing, maps links and brand colour handling.
-- **RLS integration tests** (about 80) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, invite abuse (reuse, expiry, guessed tokens, joining a second company), quote approval rules, request spoofing, branding and logo permissions, and the payment confirmation secret.
+- **RLS integration tests** (about 90) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, invite abuse (reuse, expiry, guessed tokens, joining a second company), quote approval rules, request spoofing, branding and logo permissions, and the payment confirmation secret.
 
 The RLS tests create users and companies in the project they run against and cannot delete them (that needs a server-side key). Run them against a development project, not production.
 
@@ -122,10 +135,11 @@ tests/                unit and RLS tests
 
 ## Known limits and roadmap
 
-- Card payment confirmation happens when the customer returns from Stripe. A Stripe webhook would also cover customers who close the tab before returning; it needs the same secret-gated function.
-- Drag and drop on the schedule needs a mouse; on touch devices a tap opens a dialog to change technician, time and length instead.
-- The Route mode links to Google Maps rather than embedding a map (no API key needed). A live map and route optimisation are next.
-- No offline mode for technicians in poor coverage. Planned: local outbox with idempotent replay.
-- No email, SMS or WhatsApp notifications yet (quote sent, "on my way", payment received).
-- Parts and stock: parts can be shown on a job, but there is no screen to manage them yet.
-- The technician role can update any column on its own job rows; a column-level restriction (status and checklist only) is a sensible next hardening step.
+- No Stripe webhook: a card payment is recorded when the customer returns from Stripe.
+- No background scheduler: reminders, plan visits and message delivery run when staff open the home page (or press the button on Messages).
+- Email and SMS adapters are written but have not been run against live provider accounts.
+- Accounting is a file export, not a live QuickBooks or Xero sync. The Xero file uses account 200 and no tax codes; adjust on import.
+- Route ordering is nearest-stop with straight-line distances, not real traffic. Addresses are located with OpenStreetMap Nominatim, which receives the address.
+- Offline covers technician steps, checklist and notes. Photos and parts need a connection.
+- Drag and drop on the schedule needs a mouse; on touch devices a tap opens an edit dialog.
+- The technician role can update any column on its own job rows; a column-level restriction is a sensible next hardening step.

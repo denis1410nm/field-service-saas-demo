@@ -40,16 +40,25 @@ export default async function InvoicesPage() {
 
   return (
     <>
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Invoices</h1>
-        {/* File download from a route handler: a plain link is correct here. */}
-        {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
-        <a
-          href="/invoices/export"
-          className="rounded-lg border border-neutral-300 px-3 py-1.5 text-sm"
-        >
-          Export CSV
-        </a>
+        {/* File downloads from a route handler: plain links are correct here. */}
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span className="text-neutral-500">Export for</span>
+          {[
+            ["plain", "CSV"],
+            ["quickbooks", "QuickBooks"],
+            ["xero", "Xero"],
+          ].map(([format, label]) => (
+            <a
+              key={format}
+              href={`/invoices/export?format=${format}`}
+              className="rounded-lg border border-neutral-300 px-3 py-1.5"
+            >
+              {label}
+            </a>
+          ))}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 gap-4">

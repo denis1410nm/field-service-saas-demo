@@ -4,6 +4,7 @@ import { getPortalSession } from "@/lib/portal";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { Card } from "@/components/ui";
 import { startPortalPayment } from "../../actions";
+import { loadInvoiceDue } from "@/lib/checkout";
 
 export default async function PortalInvoicePage({
   params,
@@ -29,9 +30,10 @@ export default async function PortalInvoicePage({
     .select("id, description, quantity, unit_price_cents")
     .eq("invoice_id", id);
 
+  const money = (await loadInvoiceDue(supabase, id))!;
   const canPay =
     invoice.status === "sent" &&
-    invoice.total_cents > 0 &&
+    money.due > 0 &&
     Boolean(process.env.STRIPE_SECRET_KEY && process.env.INVOICE_PAID_SECRET);
 
   return (
@@ -47,7 +49,7 @@ export default async function PortalInvoicePage({
         </p>
       </div>
 
-      {query.paid && invoice.status === "paid" && (
+      {query.paid && (
         <p role="status" className="rounded-lg bg-emerald-100 px-4 py-2 text-sm text-emerald-800">
           Payment received. Thank you!
         </p>
@@ -89,11 +91,17 @@ export default async function PortalInvoicePage({
         </table>
       </Card>
 
+      {money.paid > 0 && invoice.status === "sent" && (
+        <p className="text-sm">
+          Paid so far {formatMoney(money.paid)} · balance <strong>{formatMoney(money.balance)}</strong>
+        </p>
+      )}
+
       {canPay && (
         <form action={startPortalPayment}>
           <input type="hidden" name="invoiceId" value={invoice.id as string} />
           <button className="min-h-12 w-full rounded-xl bg-brand px-6 py-3 text-base font-semibold text-white hover:bg-brand-dark sm:w-auto">
-            Pay {formatMoney(invoice.total_cents as number)} by card
+            Pay {money.isDeposit ? "deposit " : ""}{formatMoney(money.due)} by card
           </button>
         </form>
       )}

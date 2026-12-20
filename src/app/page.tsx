@@ -47,6 +47,11 @@ export default function Home() {
               </form>
             ))}
           </div>
+          <p className="text-sm">
+            <Link href="/book/cool-breeze" className="underline">
+              Try the online booking page customers see
+            </Link>
+          </p>
           <p className="text-sm text-neutral-600 dark:text-neutral-400">
             Sample data and Stripe test mode. Nothing is real.
           </p>

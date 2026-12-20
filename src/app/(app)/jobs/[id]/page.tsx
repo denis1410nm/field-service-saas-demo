@@ -1,3 +1,4 @@
+import { addPart, removePart } from "../part-actions";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
@@ -105,7 +106,7 @@ export default async function JobPage({
     : { data: null };
   const accessNotes = (accessRes.data?.notes as string | undefined) ?? null;
 
-  const [people, stepsRes, notesRes, photosRes, partsRes] = await Promise.all([
+  const [people, stepsRes, notesRes, photosRes, partsRes, partList] = await Promise.all([
     supabase.from("profiles").select("id, full_name, role"),
     supabase
       .from("job_steps")
@@ -127,6 +128,7 @@ export default async function JobPage({
       .from("job_parts")
       .select("id, quantity, unit_price_cents, parts(name)")
       .eq("job_id", id),
+    supabase.from("parts").select("id, name, stock").order("name"),
   ]);
 
   const steps = (stepsRes.data ?? []) as unknown as Step[];
@@ -273,7 +275,7 @@ export default async function JobPage({
               })}
             </ol>
             {nextStep && job.status !== "cancelled" && (
-              <form action={recordStep}>
+              <form action={recordStep} data-offline="step" data-steps={JSON.stringify(STEPS.map((s) => [s.kind, s.label]))}>
                 <input type="hidden" name="jobId" value={job.id} />
                 <input type="hidden" name="kind" value={nextStep.kind} />
                 <button className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand px-5 py-3 text-base font-semibold text-white hover:bg-brand-dark sm:w-auto">
@@ -306,9 +308,10 @@ export default async function JobPage({
               <ul className="space-y-1">
                 {job.checklist_state.map((c, i) => (
                   <li key={i}>
-                    <form action={toggleChecklist}>
+                    <form action={toggleChecklist} data-offline="check">
                       <input type="hidden" name="jobId" value={job.id} />
                       <input type="hidden" name="index" value={i} />
+                      <input type="hidden" name="done" value={String(!c.done)} />
                       <button className="flex min-h-11 w-full items-center gap-3 rounded-lg px-2 text-left hover:bg-neutral-50 dark:hover:bg-neutral-900">
                         {c.done ? (
                           <CheckCircle2 className="h-5 w-5 shrink-0 text-brand" aria-hidden />
@@ -357,27 +360,55 @@ export default async function JobPage({
             )}
           </Card>
 
-          {parts.length > 0 && (
-            <Card>
-              <h2 className="mb-3 font-medium">Parts used</h2>
-              <ul className="divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
+          <Card>
+            <h2 className="mb-3 font-medium">Parts used</h2>
+            {parts.length > 0 && (
+              <ul className="mb-3 divide-y divide-neutral-200 text-sm dark:divide-neutral-800">
                 {parts.map((p) => (
-                  <li key={p.id} className="flex justify-between py-2">
-                    <span>
+                  <li key={p.id} className="flex items-center justify-between gap-3 py-2">
+                    <span className="min-w-0 flex-1">
                       {p.quantity} × {p.parts?.name}
                     </span>
-                    <span className="tabular-nums">
-                      {formatMoney(p.quantity * p.unit_price_cents)}
-                    </span>
+                    <span className="tabular-nums">{formatMoney(p.quantity * p.unit_price_cents)}</span>
+                    <form action={removePart}>
+                      <input type="hidden" name="jobId" value={job.id} />
+                      <input type="hidden" name="itemId" value={p.id} />
+                      <button className="text-xs text-red-600 underline" aria-label={`Remove ${p.parts?.name}`}>
+                        Remove
+                      </button>
+                    </form>
                   </li>
                 ))}
               </ul>
-            </Card>
-          )}
+            )}
+            {(partList.data ?? []).length > 0 ? (
+              <form action={addPart} className="flex gap-2">
+                <input type="hidden" name="jobId" value={job.id} />
+                <select name="partId" required aria-label="Part" className={`${inputClass} min-h-11 min-w-0 flex-1`}>
+                  {(partList.data ?? []).map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {p.name} ({p.stock} left)
+                    </option>
+                  ))}
+                </select>
+                <input
+                  name="quantity"
+                  type="number"
+                  min="1"
+                  defaultValue="1"
+                  aria-label="Quantity"
+                  className={`${inputClass} w-20`}
+                />
+                <button className={primaryButton}>Add</button>
+              </form>
+            ) : (
+              <p className="text-sm text-neutral-600">Add parts to the price book first.</p>
+            )}
+          </Card>
 
           <Card>
             <h2 className="mb-3 font-medium">Activity</h2>
-            <form action={addNote} className="mb-5 flex gap-2">
+            <form action={addNote} data-offline="note" className="mb-5 flex gap-2">
               <input type="hidden" name="jobId" value={job.id} />
               <input
                 name="body"

@@ -3,7 +3,12 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BarChart3,
   CalendarDays,
+  MapPinned,
+  MessageSquare,
+  Package,
+  Repeat,
   FileText,
   Inbox,
   LayoutDashboard,
@@ -26,7 +31,12 @@ export type NavKey =
   | "team"
   | "settings"
   | "requests"
-  | "quotes";
+  | "quotes"
+  | "map"
+  | "plans"
+  | "inventory"
+  | "messages"
+  | "reports";
 
 const ITEMS: Record<NavKey, { href: string; label: string; Icon: LucideIcon }> = {
   dashboard: { href: "/dashboard", label: "Home", Icon: LayoutDashboard },
@@ -39,6 +49,11 @@ const ITEMS: Record<NavKey, { href: string; label: string; Icon: LucideIcon }> =
   settings: { href: "/settings", label: "Settings", Icon: Settings },
   requests: { href: "/requests", label: "Requests", Icon: Inbox },
   quotes: { href: "/quotes", label: "Quotes", Icon: FileText },
+  map: { href: "/map", label: "Map", Icon: MapPinned },
+  plans: { href: "/plans", label: "Plans", Icon: Repeat },
+  inventory: { href: "/inventory", label: "Price book", Icon: Package },
+  messages: { href: "/messages", label: "Messages", Icon: MessageSquare },
+  reports: { href: "/reports", label: "Reports", Icon: BarChart3 },
 };
 
 function useActive() {
@@ -58,7 +73,7 @@ export function SidebarNav({ keys }: { keys: NavKey[] }) {
             key={k}
             href={href}
             aria-current={active ? "page" : undefined}
-            className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors ${
+            className={`flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
               active
                 ? "bg-brand text-white"
                 : "text-neutral-300 hover:bg-white/10 hover:text-white"

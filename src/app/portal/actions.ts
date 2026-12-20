@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getPortalSession } from "@/lib/portal";
-import { appUrl, getStripe } from "@/lib/stripe";
+import { appUrl } from "@/lib/stripe";
+import { createInvoiceCheckout } from "@/lib/checkout";
 
 export type PortalState = { error?: string; ok?: boolean };
 
@@ -88,35 +89,11 @@ export async function startPortalPayment(formData: FormData) {
   if (!invoiceId.success) return;
 
   // RLS only returns the customer's own invoices.
-  const { data: invoice } = await supabase
-    .from("invoices")
-    .select("id, status, total_cents")
-    .eq("id", invoiceId.data)
-    .single();
-  if (!invoice || invoice.status !== "sent" || invoice.total_cents <= 0) return;
-
-  const { data: items } = await supabase
-    .from("invoice_items")
-    .select("description, quantity, unit_price_cents")
-    .eq("invoice_id", invoice.id);
-
-  // Prices come from the database, never from the browser.
-  const session = await getStripe().checkout.sessions.create({
-    mode: "payment",
-    adaptive_pricing: { enabled: false },
-    customer_email: user.email ?? undefined,
-    line_items: (items ?? []).map((i) => ({
-      quantity: i.quantity as number,
-      price_data: {
-        currency: "usd",
-        unit_amount: i.unit_price_cents as number,
-        product_data: { name: i.description as string },
-      },
-    })),
-    metadata: { invoice_id: invoice.id },
-    success_url: `${appUrl()}/portal/invoices/${invoice.id}/confirm?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${appUrl()}/portal/invoices/${invoice.id}`,
+  const base = `${appUrl()}/portal/invoices/${invoiceId.data}`;
+  const url = await createInvoiceCheckout(supabase, invoiceId.data, {
+    successUrl: `${base}/confirm?session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: base,
+    email: user.email ?? undefined,
   });
-
-  if (session.url) redirect(session.url);
+  if (url) redirect(url);
 }

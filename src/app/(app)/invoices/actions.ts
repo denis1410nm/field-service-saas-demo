@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { getSession, isStaff } from "@/lib/session";
-import { appUrl, getStripe } from "@/lib/stripe";
+import { appUrl } from "@/lib/stripe";
+import { createInvoiceCheckout } from "@/lib/checkout";
 
 type Supabase = Awaited<ReturnType<typeof getSession>>["supabase"];
 
@@ -108,43 +109,37 @@ export async function startCardPayment(formData: FormData) {
   const invoiceId = z.string().uuid().safeParse(formData.get("invoiceId"));
   if (!invoiceId.success) return;
 
-  const { data: invoice } = await supabase
-    .from("invoices")
-    .select("id, status, total_cents")
-    .eq("id", invoiceId.data)
-    .single();
-  if (!invoice || invoice.status !== "sent" || invoice.total_cents <= 0) return;
-
-  const { data: items } = await supabase
-    .from("invoice_items")
-    .select("description, quantity, unit_price_cents")
-    .eq("invoice_id", invoice.id);
-
-  // Prices come from the database, never from the browser.
-  const session = await getStripe().checkout.sessions.create({
-    mode: "payment",
-    // Charge exactly the invoice currency and amount; no local-currency
-    // conversion, otherwise amount_total would not match the invoice.
-    adaptive_pricing: { enabled: false },
-    line_items: (items ?? []).map((i) => ({
-      quantity: i.quantity as number,
-      price_data: {
-        currency: "usd",
-        unit_amount: i.unit_price_cents as number,
-        product_data: { name: i.description as string },
-      },
-    })),
-    metadata: { invoice_id: invoice.id },
-    success_url: `${appUrl()}/invoices/${invoice.id}/confirm?session_id={CHECKOUT_SESSION_ID}`,
-    cancel_url: `${appUrl()}/invoices/${invoice.id}`,
+  const base = `${appUrl()}/invoices/${invoiceId.data}`;
+  const url = await createInvoiceCheckout(supabase, invoiceId.data, {
+    successUrl: `${base}/confirm?session_id={CHECKOUT_SESSION_ID}`,
+    cancelUrl: base,
   });
+  if (url) redirect(url);
+}
 
-  await supabase
-    .from("invoices")
-    .update({ stripe_session_id: session.id })
-    .eq("id", invoice.id);
-
-  if (session.url) redirect(session.url);
+// Cash, cheque or bank transfer. The database refuses more than the balance.
+export async function recordPayment(formData: FormData) {
+  const { supabase, companyId, role } = await getSession();
+  if (!isStaff(role)) return;
+  const parsed = z
+    .object({
+      invoiceId: z.string().uuid(),
+      amount: z.coerce.number().positive().max(1_000_000),
+      method: z.enum(["cash", "check", "bank"]),
+      note: z.string().trim().max(200).default(""),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return;
+  const v = parsed.data;
+  await supabase.from("payments").insert({
+    company_id: companyId,
+    invoice_id: v.invoiceId,
+    amount_cents: Math.round(v.amount * 100),
+    method: v.method,
+    note: v.note || null,
+  });
+  revalidatePath(`/invoices/${v.invoiceId}`);
+  revalidatePath("/invoices");
 }
 
 const statusSchema = z.object({
@@ -176,6 +171,10 @@ export async function setInvoiceStatus(formData: FormData) {
     .update({
       status,
       paid_at: status === "paid" ? new Date().toISOString() : null,
+      // Payment is due two weeks after sending.
+      ...(status === "sent"
+        ? { due_date: new Date(Date.now() + 14 * 86_400_000).toISOString().slice(0, 10) }
+        : {}),
     })
     .eq("id", invoiceId);
   revalidatePath(`/invoices/${invoiceId}`);

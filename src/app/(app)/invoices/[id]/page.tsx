@@ -3,7 +3,8 @@ import { notFound, redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
 import { formatDateTime, formatMoney } from "@/lib/format";
 import { Card, inputClass, primaryButton } from "@/components/ui";
-import { addInvoiceItem, setInvoiceStatus, startCardPayment } from "../actions";
+import { addInvoiceItem, recordPayment, setInvoiceStatus, startCardPayment } from "../actions";
+import { loadInvoiceDue } from "@/lib/checkout";
 
 type Invoice = {
   id: string;
@@ -48,6 +49,14 @@ export default async function InvoicePage({
     .select("id, description, quantity, unit_price_cents")
     .eq("invoice_id", id);
   const items = (itemRows ?? []) as Item[];
+
+  const { data: paymentRows } = await supabase
+    .from("payments")
+    .select("id, amount_cents, method, note, created_at")
+    .eq("invoice_id", id)
+    .order("created_at");
+  const payments = paymentRows ?? [];
+  const money = (await loadInvoiceDue(supabase, id))!;
 
   const isDraft = invoice.status === "draft";
 
@@ -123,6 +132,64 @@ export default async function InvoicePage({
         </table>
       </Card>
 
+      {(payments.length > 0 || invoice.status === "sent") && (
+        <Card>
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-medium">Payments</h2>
+            <p className="text-sm">
+              Balance <span className="font-semibold tabular-nums">{formatMoney(money.balance)}</span>
+              {money.isDeposit && <span className="text-neutral-500"> · deposit due {formatMoney(money.due)}</span>}
+            </p>
+          </div>
+          {payments.length > 0 && (
+            <ul className="mb-3 divide-y divide-neutral-200 text-sm">
+              {payments.map((p) => (
+                <li key={p.id} className="flex justify-between gap-3 py-2">
+                  <span>
+                    <span className="capitalize">{p.method}</span>
+                    {p.note ? ` · ${p.note}` : ""}
+                    <span className="text-neutral-500"> · {formatDateTime(p.created_at)}</span>
+                  </span>
+                  <span className="tabular-nums">{formatMoney(p.amount_cents)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {invoice.status === "sent" && money.balance > 0 && (
+            <form action={recordPayment} className="flex flex-wrap items-end gap-3">
+              <input type="hidden" name="invoiceId" value={invoice.id} />
+              <label className="flex w-32 flex-col gap-1 text-sm">
+                Amount (USD)
+                <input
+                  key={money.due}
+                  name="amount"
+                  type="number"
+                  min="0.01"
+                  max={(money.balance / 100).toFixed(2)}
+                  step="0.01"
+                  required
+                  defaultValue={(money.due / 100).toFixed(2)}
+                  className={inputClass}
+                />
+              </label>
+              <label className="flex flex-col gap-1 text-sm">
+                Method
+                <select name="method" className={inputClass}>
+                  <option value="cash">Cash</option>
+                  <option value="check">Check</option>
+                  <option value="bank">Bank transfer</option>
+                </select>
+              </label>
+              <label className="flex min-w-32 flex-1 flex-col gap-1 text-sm">
+                Note
+                <input name="note" maxLength={200} className={inputClass} />
+              </label>
+              <button className="rounded-lg border border-neutral-300 px-4 py-2 text-sm">Record payment</button>
+            </form>
+          )}
+        </Card>
+      )}
+
       {isDraft && (
         <Card>
           <h2 className="mb-3 font-medium">Add line item</h2>
@@ -165,11 +232,11 @@ export default async function InvoicePage({
         {invoice.status === "sent" && invoice.total_cents > 0 && (
           <form action={startCardPayment}>
             <input type="hidden" name="invoiceId" value={invoice.id} />
-            <button className={primaryButton}>Pay by card</button>
+            <button className={primaryButton}>Take card payment</button>
           </form>
         )}
         {invoice.status === "sent" && (
-          <StatusButton id={invoice.id} status="paid" label="Mark as paid (cash)" />
+          <StatusButton id={invoice.id} status="paid" label="Mark fully paid" />
         )}
         {(invoice.status === "draft" || invoice.status === "sent") && (
           <StatusButton id={invoice.id} status="void" label="Void" />

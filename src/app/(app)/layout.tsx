@@ -1,5 +1,6 @@
 import { getSession, isStaff } from "@/lib/session";
 import { DemoBanner } from "@/components/demo-banner";
+import { OfflineSync } from "@/components/offline-sync";
 import { Avatar } from "@/components/avatar";
 import { BottomNav, SidebarNav, type NavKey } from "@/components/nav";
 import { brandStyle } from "@/lib/brand";
@@ -16,13 +17,17 @@ export default async function AppLayout({
     ? [
         "dashboard",
         "schedule",
+        "map",
         "requests",
         "quotes",
         "jobs",
+        "plans",
         "customers",
         "services",
+        "inventory",
         "invoices",
-        ...(role === "owner" ? (["team", "settings"] as NavKey[]) : []),
+        "messages",
+        ...(role === "owner" ? (["reports", "team", "settings"] as NavKey[]) : []),
       ]
     : ["jobs", "dashboard"];
 
@@ -30,8 +35,8 @@ export default async function AppLayout({
     <div className="flex min-h-screen flex-col" style={brandStyle(brandColor)}>
       <DemoBanner returnTo={role === "technician" ? "/jobs" : "/dashboard"} />
       <div className="flex flex-1">
-        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between bg-slate-900 p-4 lg:flex">
-          <div className="flex flex-col gap-6">
+        <aside className="sticky top-0 hidden h-screen w-60 shrink-0 flex-col justify-between gap-3 bg-slate-900 p-4 lg:flex">
+          <div className="flex min-h-0 flex-col gap-4 overflow-y-auto">
             <div className="px-3 pt-2">
               {logoUrl ? (
                 // Company logos are user-uploaded files from public storage.
@@ -78,6 +83,7 @@ export default async function AppLayout({
             </form>
           </header>
           <main className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-6 px-4 py-6 pb-24 sm:px-6 lg:px-8 lg:pb-10">
+            {role === "technician" && <OfflineSync />}
             {children}
           </main>
         </div>

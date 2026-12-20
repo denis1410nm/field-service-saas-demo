@@ -3,6 +3,7 @@ import { getSession, isStaff } from "@/lib/session";
 import { formatDateTime, STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
 import { Avatar } from "@/components/avatar";
 import { Card, primaryButton } from "@/components/ui";
+import { ShareLocation } from "@/components/share-location";
 
 type JobRow = {
   id: string;
@@ -49,7 +50,17 @@ export default async function JobsPage({
     )
     .order("scheduled_at", { ascending: true, nullsFirst: true });
   const all = (data ?? []) as unknown as JobRow[];
-  const jobs = all.filter((j) => matches(j, tab));
+  // Work still to do comes first; finished jobs follow, newest first.
+  const open = (j: JobRow) => j.status !== "completed" && j.status !== "cancelled";
+  const jobs = all
+    .filter((j) => matches(j, tab))
+    .sort((a, b) =>
+      open(a) !== open(b)
+        ? Number(open(b)) - Number(open(a))
+        : open(a)
+          ? 0
+          : (b.scheduled_at ?? "").localeCompare(a.scheduled_at ?? ""),
+    );
 
   return (
     <>
@@ -61,6 +72,8 @@ export default async function JobsPage({
           </Link>
         )}
       </div>
+
+      {role === "technician" && <ShareLocation />}
 
       <div
         role="tablist"
@@ -106,6 +119,7 @@ export default async function JobsPage({
               <li key={j.id}>
                 <Link
                   href={`/jobs/${j.id}`}
+                  data-open={open(j) ? "" : undefined}
                   className="flex items-center gap-4 px-5 py-4 hover:bg-neutral-50 dark:hover:bg-neutral-900"
                 >
                   <Avatar id={j.assigned_to} name={j.assignee?.full_name} />

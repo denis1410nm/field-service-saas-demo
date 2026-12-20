@@ -1,45 +1,25 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { getSession, isStaff } from "@/lib/session";
-import { csvCell } from "@/lib/csv";
+import { accountingCsv, type ExportFormat, type ExportInvoice } from "@/lib/accounting";
 
-const cell = csvCell;
-
-export async function GET() {
+export async function GET(request: NextRequest) {
   const { supabase, role } = await getSession();
   if (!isStaff(role)) return new NextResponse("Forbidden", { status: 403 });
 
+  const requested = request.nextUrl.searchParams.get("format");
+  const format: ExportFormat = requested === "quickbooks" || requested === "xero" ? requested : "plain";
+
   const { data } = await supabase
     .from("invoices")
-    .select("id, status, total_cents, created_at, paid_at, customers(name)")
+    .select(
+      "id, status, total_cents, created_at, due_date, paid_at, customers(name, email), invoice_items(description, quantity, unit_price_cents)",
+    )
     .order("created_at", { ascending: false });
 
-  const rows = (data ?? []) as unknown as {
-    id: string;
-    status: string;
-    total_cents: number;
-    created_at: string;
-    paid_at: string | null;
-    customers: { name: string } | null;
-  }[];
-
-  const header = ["Invoice ID", "Customer", "Status", "Total (USD)", "Created", "Paid"];
-  const lines = rows.map((r) =>
-    [
-      r.id,
-      r.customers?.name ?? "",
-      r.status,
-      (r.total_cents / 100).toFixed(2),
-      r.created_at,
-      r.paid_at ?? "",
-    ]
-      .map(cell)
-      .join(","),
-  );
-
-  return new NextResponse([header.map(cell).join(","), ...lines].join("\n"), {
+  return new NextResponse(accountingCsv(format, (data ?? []) as unknown as ExportInvoice[]), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="invoices.csv"',
+      "Content-Disposition": `attachment; filename="invoices-${format}.csv"`,
     },
   });
 }

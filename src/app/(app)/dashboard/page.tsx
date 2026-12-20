@@ -1,3 +1,5 @@
+import { after } from "next/server";
+import { runAutomations } from "@/lib/outbox";
 import Link from "next/link";
 import { getSession, isStaff } from "@/lib/session";
 import { formatMoney } from "@/lib/format";
@@ -23,6 +25,8 @@ type InvoiceRow = {
 
 export default async function DashboardPage() {
   const { supabase, role, fullName } = await getSession();
+  // Reminders, plan visits and queued messages, without delaying the page.
+  if (isStaff(role)) after(() => runAutomations(supabase));
   const staff = isStaff(role);
 
   // RLS already limits rows to this company (and, for technicians, to their jobs).

@@ -69,3 +69,22 @@ export async function saveSettings(
   revalidatePath("/", "layout");
   return { ok: true };
 }
+
+export async function saveBooking(formData: FormData) {
+  const { supabase, companyId, role } = await getSession();
+  if (role !== "owner") return;
+  const parsed = z
+    .object({ slug: z.string().regex(/^[a-z0-9][a-z0-9-]{1,38}[a-z0-9]$/) })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return;
+  // The demo link is printed on the demo home page: keep it stable.
+  const { data: isDemo } = await supabase.rpc("is_demo");
+  await supabase
+    .from("companies")
+    .update({
+      ...(isDemo ? {} : { slug: parsed.data.slug }),
+      booking_enabled: formData.get("enabled") === "on",
+    })
+    .eq("id", companyId);
+  revalidatePath("/settings");
+}

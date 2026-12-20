@@ -707,4 +707,153 @@ describe.skipIf(!hasEnv)("row level security", () => {
       });
     });
   });
+
+  describe("operations: stock, plans, messages, booking, payments, positions", () => {
+    const f = {} as { part: string; job: string; invoice: string; slug: string };
+    const one = async (client: SupabaseClient, table: string, row: Record<string, unknown>) =>
+      (ok(await client.from(table).insert(row).select("id").single()) as { id: string }).id;
+    const stock = async () =>
+      (ok(await ctx.ownerA.from("parts").select("stock").eq("id", f.part).single()) as { stock: number }).stock;
+
+    beforeAll(async () => {
+      const { ids, ownerA: owner } = ctx;
+      f.part = await one(owner, "parts", { company_id: ctx.companyA, name: "Filter", unit_price_cents: 1500, cost_cents: 600, stock: 10 });
+      ok(await owner.from("customers").update({ email: "alice@example.com" }).eq("id", ids.customerAlice).select());
+      f.job = await one(owner, "jobs", {
+        company_id: ctx.companyA, customer_id: ids.customerAlice, location_id: ids.locationAlice,
+        assigned_to: ctx.techId, title: "Operations job", status: "scheduled",
+        scheduled_at: new Date(Date.now() + 86_400_000).toISOString(),
+      });
+      f.invoice = await one(owner, "invoices", {
+        company_id: ctx.companyA, customer_id: ids.customerAlice, status: "sent", total_cents: 10000,
+      });
+      f.slug = `test-${Date.now().toString(36)}`;
+    });
+
+    it("a technician adds parts at the price book price and stock goes down", async () => {
+      const added = await ctx.tech.rpc("add_job_part", { p_job: f.job, p_part: f.part, p_quantity: 2 });
+      expect(added.error).toBeNull();
+      expect(await stock()).toBe(8);
+      const row = ok(await ctx.ownerA.from("job_parts").select("unit_price_cents, cost_cents").eq("id", added.data).single());
+      expect(row).toEqual({ unit_price_cents: 1500, cost_cents: 600 });
+      expect((await ctx.tech.rpc("remove_job_part", { p_item: added.data })).data).toBe(true);
+      expect(await stock()).toBe(10);
+    });
+
+    it("parts cannot be added with a made-up price or by another company", async () => {
+      const direct = await ctx.tech.from("job_parts").insert({
+        company_id: ctx.companyA, job_id: f.job, part_id: f.part, quantity: 1, unit_price_cents: 1,
+      });
+      expect(direct.error).not.toBeNull();
+      const outsider = await ctx.ownerB.rpc("add_job_part", { p_job: f.job, p_part: f.part, p_quantity: 1 });
+      expect(outsider.error).not.toBeNull();
+    });
+
+    it("labor costs are private to the owner", async () => {
+      ok(await ctx.ownerA.from("labor_rates").insert({ profile_id: ctx.techId, company_id: ctx.companyA, hourly_cost_cents: 3000 }).select());
+      expect(ok(await ctx.tech.from("labor_rates").select("*"))).toHaveLength(0);
+      expect(ok(await ctx.dispatcher.from("labor_rates").select("*"))).toHaveLength(0);
+      expect(ok(await ctx.ownerB.from("labor_rates").select("*"))).toHaveLength(0);
+    });
+
+    it("a maintenance plan books each visit once", async () => {
+      const today = new Date().toISOString().slice(0, 10);
+      const plan = await one(ctx.ownerA, "maintenance_plans", {
+        company_id: ctx.companyA, customer_id: ctx.ids.customerAlice, location_id: ctx.ids.locationAlice,
+        name: "Weekly check", every_count: 1, every_unit: "week", next_date: today,
+      });
+      expect((await ctx.ownerA.rpc("generate_plan_jobs", { p_days: 14 })).data).toBe(3);
+      expect((await ctx.ownerA.rpc("generate_plan_jobs", { p_days: 14 })).data).toBe(0);
+      expect(ok(await ctx.ownerA.from("jobs").select("id").eq("plan_id", plan))).toHaveLength(3);
+      expect((await ctx.tech.rpc("generate_plan_jobs", { p_days: 14 })).error).not.toBeNull();
+      expect(ok(await ctx.ownerB.from("maintenance_plans").select("id"))).toHaveLength(0);
+    });
+
+    it("a plan cannot point at another customer's address", async () => {
+      const res = await ctx.ownerA.from("maintenance_plans").insert({
+        company_id: ctx.companyA, customer_id: ctx.ids.customerAlice, location_id: ctx.ids.locationBob,
+        name: "Wrong address", next_date: "2027-01-01",
+      });
+      expect(res.error).not.toBeNull();
+    });
+
+    it("booking a visit queues a message that only that company's staff can see", async () => {
+      const staff = ok(await ctx.dispatcher.from("notifications").select("kind, status").eq("kind", "job_scheduled")) as { status: string }[];
+      expect(staff.length).toBeGreaterThan(0);
+      expect(ok(await ctx.tech.from("notifications").select("id"))).toHaveLength(0);
+      expect(ok(await ctx.alice.from("notifications").select("id"))).toHaveLength(0);
+      expect(ok(await ctx.ownerB.from("notifications").select("id"))).toHaveLength(0);
+    });
+
+    it("nobody can write their own message or call the queue helper", async () => {
+      const insert = await ctx.ownerA.from("notifications").insert({
+        company_id: ctx.companyA, customer_id: ctx.ids.customerAlice, kind: "x", channel: "email",
+        to_address: "a@example.com", subject: "s", body: "b", dedupe_key: "spam",
+      });
+      expect(insert.error).not.toBeNull();
+      const rpc = await ctx.ownerA.rpc("queue_notification", {
+        p_customer: ctx.ids.customerAlice, p_kind: "x", p_subject: "s", p_body: "b", p_key: "spam2",
+      });
+      expect(rpc.error).not.toBeNull();
+      const edit = await ctx.ownerA.from("notifications").update({ to_address: "evil@example.com" }).neq("kind", "");
+      expect(edit.error).not.toBeNull();
+    });
+
+    it("partial payments add up, and the last one marks the invoice paid", async () => {
+      const pay = (amount: number) =>
+        ctx.dispatcher.from("payments").insert({ company_id: ctx.companyA, invoice_id: f.invoice, amount_cents: amount, method: "cash" });
+      expect((await pay(4000)).error).toBeNull();
+      expect((await pay(9000)).error).not.toBeNull();
+      expect((await pay(6000)).error).toBeNull();
+      const inv = ok(await ctx.ownerA.from("invoices").select("status").eq("id", f.invoice).single()) as { status: string };
+      expect(inv.status).toBe("paid");
+    });
+
+    it("customers see their payments but cannot record any", async () => {
+      expect((ok(await ctx.alice.from("payments").select("id").eq("invoice_id", f.invoice)) as unknown[]).length).toBe(2);
+      const fake = await ctx.alice.from("payments").insert({ company_id: ctx.companyA, invoice_id: f.invoice, amount_cents: 1, method: "cash" });
+      expect(fake.error).not.toBeNull();
+      const card = await ctx.alice.rpc("record_card_payment", { p_invoice: f.invoice, p_amount: 1, p_session: "cs_fake", p_secret: "guess" });
+      expect(card.error).not.toBeNull();
+    });
+
+    it.skipIf(!process.env.INVOICE_PAID_SECRET)("a confirmed card session is recorded once", async () => {
+      const invoice = await one(ctx.ownerA, "invoices", {
+        company_id: ctx.companyA, customer_id: ctx.ids.customerAlice, status: "sent", total_cents: 8000, deposit_cents: 2000,
+      });
+      const args = { p_invoice: invoice, p_amount: 2000, p_session: `cs_${Date.now()}`, p_secret: process.env.INVOICE_PAID_SECRET };
+      expect((await ctx.alice.rpc("record_card_payment", args)).data).toBe(true);
+      expect((await ctx.alice.rpc("record_card_payment", args)).data).toBe(false);
+      const inv = ok(await ctx.ownerA.from("invoices").select("status").eq("id", invoice).single()) as { status: string };
+      expect(inv.status).toBe("sent");
+    });
+
+    it("a visitor can book online only when the company turned it on", async () => {
+      const visitor = anonClient();
+      const book = () => visitor.rpc("book_service", {
+        p_slug: f.slug, p_name: "New Person", p_email: "new.person@example.com", p_phone: "",
+        p_address: "1 Test Street, Austin", p_description: "No heat",
+      });
+      ok(await ctx.ownerA.from("companies").update({ slug: f.slug, booking_enabled: false }).eq("id", ctx.companyA).select());
+      expect((await book()).error).not.toBeNull();
+      ok(await ctx.ownerA.from("companies").update({ booking_enabled: true }).eq("id", ctx.companyA).select());
+      for (let i = 0; i < 3; i++) expect((await book()).error).toBeNull();
+      expect((await book()).error).not.toBeNull();
+      // The visitor still cannot read anything.
+      const read = await visitor.from("service_requests").select("id");
+      expect(read.data ?? []).toHaveLength(0);
+      const page = await visitor.rpc("booking_page", { p_slug: f.slug });
+      expect(Object.keys(page.data as object).sort()).toEqual(["brand_color", "logo_url", "name", "phone", "services"]);
+    });
+
+    it("positions: technicians share their own, staff see them, others do not", async () => {
+      const mine = await ctx.tech.from("tech_positions").upsert({ profile_id: ctx.techId, company_id: ctx.companyA, lat: 30, lng: -97 });
+      expect(mine.error).toBeNull();
+      const forged = await ctx.tech.from("tech_positions").insert({ profile_id: ctx.ownerAId, company_id: ctx.companyA, lat: 1, lng: 1 });
+      expect(forged.error).not.toBeNull();
+      expect(ok(await ctx.dispatcher.from("tech_positions").select("lat"))).toHaveLength(1);
+      expect(ok(await ctx.ownerB.from("tech_positions").select("lat"))).toHaveLength(0);
+      expect(ok(await ctx.alice.from("tech_positions").select("lat"))).toHaveLength(0);
+    });
+  });
 });

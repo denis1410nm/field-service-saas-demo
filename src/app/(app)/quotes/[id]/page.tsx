@@ -20,6 +20,7 @@ type QuoteRow = {
   intro: string | null;
   terms: string | null;
   tax_bps: number;
+  deposit_percent: number;
   status: string;
   valid_until: string | null;
   signature_name: string | null;
@@ -43,7 +44,7 @@ export default async function QuotePage({
     supabase
       .from("quotes")
       .select(
-        "id, number, title, intro, terms, tax_bps, status, valid_until, signature_name, responded_at, customer_message, job_id, customers(name), locations(address)",
+        "id, number, title, intro, terms, tax_bps, deposit_percent, status, valid_until, signature_name, responded_at, customer_message, job_id, customers(name), locations(address)",
       )
       .eq("id", id)
       .maybeSingle(),
@@ -140,6 +141,18 @@ export default async function QuotePage({
                   <input name="validUntil" type="date" defaultValue={quote.valid_until ?? ""} className={inputClass} />
                 </label>
               </div>
+              <label className="flex flex-col gap-1 text-sm">
+                Deposit on approval (%)
+                <input
+                  name="depositPercent"
+                  type="number"
+                  min="0"
+                  max="100"
+                  step="5"
+                  defaultValue={quote.deposit_percent}
+                  className={inputClass}
+                />
+              </label>
               <button className="self-start rounded-lg border border-neutral-300 px-4 py-2 text-sm">
                 Save details
               </button>
@@ -226,6 +239,7 @@ export default async function QuotePage({
             intro: quote.intro,
             terms: quote.terms,
             taxBps: quote.tax_bps,
+            depositPercent: quote.deposit_percent,
             status: quote.status,
             validUntil: quote.valid_until,
             signatureName: quote.signature_name,

@@ -5,6 +5,7 @@ import { formatDateTime, formatMoney } from "@/lib/format";
 import { brandStyle } from "@/lib/brand";
 import { quoteTotals, QUOTE_STATUS_LABEL, QUOTE_STATUS_STYLE, type QuoteItem } from "@/lib/quotes";
 import { inputClass } from "@/components/ui";
+import { depositCents } from "@/lib/payments";
 
 export type QuoteViewProps = {
   company: {
@@ -21,6 +22,7 @@ export type QuoteViewProps = {
     intro: string | null;
     terms: string | null;
     taxBps: number;
+    depositPercent: number;
     status: string;
     validUntil: string | null;
     signatureName: string | null;
@@ -177,6 +179,12 @@ export function QuoteView({ company, quote, customer, items, respond }: QuoteVie
             <dt>Total</dt>
             <dd className="tabular-nums">{formatMoney(totals.total)}</dd>
           </div>
+          {quote.depositPercent > 0 && (
+            <div className="flex justify-between text-neutral-600">
+              <dt>Deposit on approval ({quote.depositPercent}%)</dt>
+              <dd className="tabular-nums">{formatMoney(depositCents(totals.total, quote.depositPercent))}</dd>
+            </div>
+          )}
         </dl>
 
         {quote.terms && <p className="mt-6 whitespace-pre-line text-xs text-neutral-500">{quote.terms}</p>}
