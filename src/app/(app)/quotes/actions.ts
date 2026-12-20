@@ -16,7 +16,7 @@ async function refreshTotal(supabase: Supabase, quoteId: string) {
     supabase.from("quotes").select("tax_bps").eq("id", quoteId).single(),
     supabase
       .from("quote_items")
-      .select("quantity, unit_price_cents, optional, selected")
+      .select("quantity, unit_price_cents, optional, selected, tier")
       .eq("quote_id", quoteId),
   ]);
   const total = quoteTotals(
@@ -134,6 +134,7 @@ export async function addQuoteItem(formData: FormData) {
     quantity: v.quantity,
     unit_price_cents: Math.round(v.price * 100),
     optional: formData.get("optional") === "on",
+    tier: z.enum(["good", "better", "best"]).safeParse(formData.get("tier")).data ?? null,
     position: count ?? 0,
   });
   await refreshTotal(supabase, v.quoteId);
@@ -207,13 +208,16 @@ export async function convertQuoteToJob(formData: FormData) {
 
   const { data: items } = await supabase
     .from("quote_items")
-    .select("description, quantity, unit_price_cents, optional, selected")
+    .select("description, quantity, unit_price_cents, optional, selected, tier")
     .eq("quote_id", quote.id)
     .order("position");
-  const accepted = ((items ?? []) as Pick<QuoteItem, "description" | "quantity" | "unit_price_cents" | "optional" | "selected">[]).filter(
-    (i) => !i.optional || i.selected,
+  // Approval marked exactly the accepted lines (package and extras).
+  const accepted = ((items ?? []) as Pick<QuoteItem, "description" | "quantity" | "unit_price_cents" | "selected">[]).filter(
+    (i) => i.selected,
   );
-  const totals = quoteTotals(accepted, quote.tax_bps as number);
+  const subtotal = accepted.reduce((sum, i) => sum + i.quantity * i.unit_price_cents, 0);
+  const tax = Math.round((subtotal * (quote.tax_bps as number)) / 10000);
+  const totals = { subtotal, tax, total: subtotal + tax };
 
   const { data: invoice } = await supabase
     .from("invoices")

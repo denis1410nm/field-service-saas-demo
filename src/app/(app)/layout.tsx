@@ -16,6 +16,7 @@ export default async function AppLayout({
   const keys: NavKey[] = isStaff(role)
     ? [
         "dashboard",
+        "search",
         "schedule",
         "map",
         "requests",
@@ -24,6 +25,7 @@ export default async function AppLayout({
         "plans",
         "customers",
         "services",
+        "forms",
         "inventory",
         "invoices",
         "messages",

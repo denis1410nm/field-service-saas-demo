@@ -5,10 +5,12 @@ import { usePathname } from "next/navigation";
 import {
   BarChart3,
   CalendarDays,
+  ListChecks,
   MapPinned,
   MessageSquare,
   Package,
   Repeat,
+  Search,
   FileText,
   Inbox,
   LayoutDashboard,
@@ -36,7 +38,9 @@ export type NavKey =
   | "plans"
   | "inventory"
   | "messages"
-  | "reports";
+  | "reports"
+  | "search"
+  | "forms";
 
 const ITEMS: Record<NavKey, { href: string; label: string; Icon: LucideIcon }> = {
   dashboard: { href: "/dashboard", label: "Home", Icon: LayoutDashboard },
@@ -54,6 +58,8 @@ const ITEMS: Record<NavKey, { href: string; label: string; Icon: LucideIcon }> =
   inventory: { href: "/inventory", label: "Price book", Icon: Package },
   messages: { href: "/messages", label: "Messages", Icon: MessageSquare },
   reports: { href: "/reports", label: "Reports", Icon: BarChart3 },
+  search: { href: "/search", label: "Search", Icon: Search },
+  forms: { href: "/forms", label: "Forms", Icon: ListChecks },
 };
 
 function useActive() {

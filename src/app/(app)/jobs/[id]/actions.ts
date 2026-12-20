@@ -26,6 +26,15 @@ export async function recordStep(formData: FormData) {
   if (!parsed.success) return;
   const { jobId, kind } = parsed.data;
 
+  if (kind === "finished") {
+    const { count } = await supabase
+      .from("job_forms")
+      .select("id", { count: "exact", head: true })
+      .eq("job_id", jobId)
+      .is("completed_at", null);
+    if (count) return;
+  }
+
   // unique (job_id, kind): a double click cannot record the step twice.
   const { error } = await supabase.from("job_steps").upsert(
     { company_id: companyId, job_id: jobId, kind, by_user: userId },
@@ -115,7 +124,42 @@ export async function uploadPhoto(formData: FormData) {
     company_id: companyId,
     job_id: jobId.data,
     storage_path: path,
+    kind: z.enum(["before", "after", "other"]).catch("other").parse(formData.get("kind")),
     uploaded_by: userId,
   });
   revalidatePath(`/jobs/${jobId.data}`);
+}
+
+export async function saveSignature(formData: FormData) {
+  const { supabase, companyId } = await getSession();
+  const parsed = z
+    .object({
+      jobId: z.string().uuid(),
+      signer: z.string().trim().min(2).max(120),
+      image: z.string().startsWith("data:image/png;base64,").max(199_000),
+    })
+    .safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return;
+  // One signature per job; the database refuses jobs this person cannot work.
+  await supabase.from("job_signatures").insert({
+    job_id: parsed.data.jobId,
+    company_id: companyId,
+    signer_name: parsed.data.signer,
+    image: parsed.data.image,
+  });
+  revalidatePath(`/jobs/${parsed.data.jobId}`);
+}
+
+export async function saveJobForm(formData: FormData) {
+  const { supabase } = await getSession();
+  const parsed = z.object({ jobId: z.string().uuid(), formId: z.string().uuid() }).safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return;
+  const answers: Record<string, string> = {};
+  for (const [key, value] of formData.entries()) {
+    const match = /^f(\d{1,2})$/.exec(key);
+    if (match && typeof value === "string" && value.trim()) answers[match[1]] = value.trim().slice(0, 500);
+  }
+  // The database checks access and which required fields are filled in.
+  await supabase.rpc("save_job_form", { p_form: parsed.data.formId, p_answers: answers });
+  revalidatePath(`/jobs/${parsed.data.jobId}`);
 }

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState, useTransition } from "react";
+import { unavailable, type Availability } from "@/lib/availability";
 import { ChevronLeft, ChevronRight, MapPin, Navigation } from "lucide-react";
 import { Avatar, colorFor } from "@/components/avatar";
 import { Card, Field, inputClass, primaryButton } from "@/components/ui";
@@ -83,10 +84,15 @@ function layoutLanes(items: BoardJob[]) {
   return { placed, lanes: Math.max(1, laneEnds.length) };
 }
 
+const localDate = (d: Date) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
 export function ScheduleBoard({
   initialJobs,
+  availability,
   people,
 }: {
+  availability: Availability;
   initialJobs: BoardJob[];
   people: Person[];
 }) {
@@ -393,7 +399,14 @@ export function ScheduleBoard({
                 >
                   <div className="sticky left-0 z-10 flex w-40 shrink-0 items-center gap-2 bg-white px-3 dark:bg-neutral-950">
                     <Avatar id={row.id} name={row.name} size="sm" />
-                    <span className="truncate text-sm font-medium">{row.name}</span>
+                    <span className="min-w-0 truncate text-sm font-medium">
+                      {row.name}
+                      {row.id && unavailable(availability, row.id, localDate(cursor)) && (
+                        <span className="block text-xs font-normal text-amber-700">
+                          {unavailable(availability, row.id, localDate(cursor))}
+                        </span>
+                      )}
+                    </span>
                   </div>
                   <div
                     onDragOver={(e) => {

@@ -856,4 +856,91 @@ describe.skipIf(!hasEnv)("row level security", () => {
       expect(ok(await ctx.alice.from("tech_positions").select("lat"))).toHaveLength(0);
     });
   });
+
+  describe("field work: packages, equipment, report, forms, hours", () => {
+    const f = {} as { job: string; quote: string; form: string; equipment: string };
+    const one = async (client: SupabaseClient, table: string, row: Record<string, unknown>) =>
+      (ok(await client.from(table).insert(row).select("id").single()) as { id: string }).id;
+    const png = "data:image/png;base64,iVBORw0KGgo=";
+
+    beforeAll(async () => {
+      const { ids, ownerA: owner } = ctx;
+      const service = await one(owner, "services", { company_id: ctx.companyA, name: "Forms service", default_price_cents: 1 });
+      await one(owner, "form_templates", {
+        company_id: ctx.companyA, service_id: service, name: "Readings",
+        fields: [{ label: "Pressure", type: "number", required: true }, { label: "Note", type: "text", required: false }],
+      });
+      f.job = await one(owner, "jobs", {
+        company_id: ctx.companyA, customer_id: ids.customerAlice, location_id: ids.locationAlice,
+        service_id: service, assigned_to: ctx.techId, title: "Report job", status: "in_progress",
+      });
+      f.form = (ok(await owner.from("job_forms").select("id").eq("job_id", f.job).single()) as { id: string }).id;
+      f.equipment = await one(owner, "equipment", { company_id: ctx.companyA, customer_id: ids.customerAlice, kind: "Furnace" });
+      f.quote = await one(owner, "quotes", {
+        company_id: ctx.companyA, customer_id: ids.customerAlice, location_id: ids.locationAlice, title: "Packages",
+      });
+      for (const [description, unit_price_cents, tier] of [["Shared", 100, null], ["Good unit", 1000, "good"], ["Best unit", 5000, "best"]] as const) {
+        await one(owner, "quote_items", { company_id: ctx.companyA, quote_id: f.quote, description, unit_price_cents, tier });
+      }
+      ok(await owner.from("quotes").update({ status: "sent" }).eq("id", f.quote).select());
+    });
+
+    it("approving a packaged quote needs a package and totals only that one", async () => {
+      const args = { p_quote: f.quote, p_action: "approve", p_signature: "Alice A" };
+      expect((await ctx.alice.rpc("respond_to_quote", args)).error).not.toBeNull();
+      expect((await ctx.alice.rpc("respond_to_quote", { ...args, p_tier: "better" })).error).not.toBeNull();
+      expect((await ctx.alice.rpc("respond_to_quote", { ...args, p_tier: "best" })).error).toBeNull();
+      const q = ok(await ctx.ownerA.from("quotes").select("total_cents, chosen_tier").eq("id", f.quote).single());
+      expect(q).toEqual({ total_cents: 5100, chosen_tier: "best" });
+    });
+
+    it("equipment is visible to its customer and the company, not to others", async () => {
+      expect(ok(await ctx.alice.from("equipment").select("id"))).toHaveLength(1);
+      expect(ok(await ctx.tech.from("equipment").select("id"))).toHaveLength(1);
+      expect(ok(await ctx.ownerB.from("equipment").select("id"))).toHaveLength(0);
+      const write = await ctx.tech.from("equipment").insert({ company_id: ctx.companyA, customer_id: ctx.ids.customerAlice, kind: "Fake" });
+      expect(write.error).not.toBeNull();
+    });
+
+    it("required fields decide whether a form is complete", async () => {
+      expect((await ctx.tech.rpc("save_job_form", { p_form: f.form, p_answers: { "1": "note" } })).data).toBe(false);
+      expect((await ctx.tech.rpc("save_job_form", { p_form: f.form, p_answers: { "0": "118" } })).data).toBe(true);
+      expect((await ctx.ownerB.rpc("save_job_form", { p_form: f.form, p_answers: {} })).error).not.toBeNull();
+      expect((await ctx.alice.rpc("save_job_form", { p_form: f.form, p_answers: {} })).error).not.toBeNull();
+    });
+
+    it("the customer sees the report only after the visit is finished", async () => {
+      const upload = await ctx.tech.storage.from("job-photos").upload(
+        `${ctx.companyA}/${f.job}/after.png`, new Blob([new Uint8Array([137, 80, 78, 71])], { type: "image/png" }), { contentType: "image/png" });
+      expect(upload.error).toBeNull();
+      await one(ctx.tech, "job_photos", { company_id: ctx.companyA, job_id: f.job, storage_path: `${ctx.companyA}/${f.job}/after.png`, uploaded_by: ctx.techId, kind: "after" });
+      const signed = await ctx.tech.from("job_signatures").insert({ job_id: f.job, company_id: ctx.companyA, signer_name: "Alice A", image: png });
+      expect(signed.error).toBeNull();
+
+      const sign = () => ctx.alice.storage.from("job-photos").createSignedUrl(`${ctx.companyA}/${f.job}/after.png`, 60);
+      expect(ok(await ctx.alice.from("job_photos").select("id").eq("job_id", f.job))).toHaveLength(0);
+      expect((await sign()).error).not.toBeNull();
+
+      ok(await ctx.ownerA.from("jobs").update({ status: "completed" }).eq("id", f.job).select());
+      expect(ok(await ctx.alice.from("job_photos").select("id").eq("job_id", f.job))).toHaveLength(1);
+      expect((await sign()).error).toBeNull();
+      expect(ok(await ctx.alice.from("job_forms").select("id").eq("job_id", f.job))).toHaveLength(1);
+      expect(ok(await ctx.ownerB.from("job_signatures").select("job_id"))).toHaveLength(0);
+    });
+
+    it("another company cannot sign this job", async () => {
+      const res = await ctx.ownerB.from("job_signatures").insert({ job_id: f.job, company_id: ctx.companyB, signer_name: "Nope", image: png });
+      expect(res.error).not.toBeNull();
+    });
+
+    it("only staff change working hours, and AI drafts are staff only", async () => {
+      const row = { profile_id: ctx.techId, company_id: ctx.companyA, days: [1, 2] };
+      expect((await ctx.tech.from("work_hours").insert(row)).error).not.toBeNull();
+      expect((await ctx.dispatcher.from("work_hours").insert(row)).error).toBeNull();
+      expect((await ctx.ownerB.from("work_hours").select("days")).data).toHaveLength(0);
+      expect((await ctx.tech.rpc("claim_ai_draft")).error).not.toBeNull();
+      expect((await ctx.alice.rpc("claim_ai_draft")).error).not.toBeNull();
+      expect((await ctx.ownerA.rpc("claim_ai_draft")).data).toBe(true);
+    });
+  });
 });

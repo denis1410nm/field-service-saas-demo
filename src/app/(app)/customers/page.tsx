@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
 import { Card } from "@/components/ui";
@@ -29,7 +30,12 @@ export default async function CustomersPage() {
 
   return (
     <>
-      <h1 className="text-2xl font-semibold">Customers</h1>
+      <div className="flex items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Customers</h1>
+        <Link href="/customers/import" className="rounded-lg border border-neutral-300 px-3 py-2 text-sm">
+          Import CSV
+        </Link>
+      </div>
       <Card>
         <h2 className="mb-4 font-medium">New customer</h2>
         <NewCustomerForm />
@@ -46,7 +52,7 @@ export default async function CustomersPage() {
               <li key={c.id} className="flex gap-4 py-4">
                 <Avatar id={c.id} name={c.name} />
                 <div className="min-w-0 flex-1">
-                <p className="font-medium">{c.name}</p>
+                <Link href={`/customers/${c.id}`} className="font-medium underline">{c.name}</Link>
                 <p className="text-sm text-neutral-600 dark:text-neutral-400">
                   {[c.phone, c.email].filter(Boolean).join(" · ")}
                 </p>

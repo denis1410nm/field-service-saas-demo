@@ -78,6 +78,7 @@ const updateSchema = z.object({
   status: z.enum(["new", "scheduled", "in_progress", "completed", "cancelled"]),
   assignedTo: z.string().uuid().or(z.literal("")),
   durationMinutes: z.coerce.number().int().min(15).max(720).multipleOf(15).default(60),
+  equipmentId: z.string().uuid().or(z.literal("")).optional(),
 });
 
 export async function updateJob(formData: FormData) {
@@ -94,6 +95,7 @@ export async function updateJob(formData: FormData) {
       status: v.status,
       assigned_to: v.assignedTo || null,
       duration_minutes: v.durationMinutes,
+      ...(v.equipmentId === undefined ? {} : { equipment_id: v.equipmentId || null }),
     })
     .eq("id", v.jobId);
 

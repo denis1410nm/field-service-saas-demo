@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { AiDraft } from "@/components/ai-draft";
 import { notFound, redirect } from "next/navigation";
 import { getSession, isStaff } from "@/lib/session";
 import { formatMoney } from "@/lib/format";
@@ -21,6 +22,7 @@ type QuoteRow = {
   terms: string | null;
   tax_bps: number;
   deposit_percent: number;
+  chosen_tier: "good" | "better" | "best" | null;
   status: string;
   valid_until: string | null;
   signature_name: string | null;
@@ -44,13 +46,13 @@ export default async function QuotePage({
     supabase
       .from("quotes")
       .select(
-        "id, number, title, intro, terms, tax_bps, deposit_percent, status, valid_until, signature_name, responded_at, customer_message, job_id, customers(name), locations(address)",
+        "id, number, title, intro, terms, tax_bps, deposit_percent, chosen_tier, status, valid_until, signature_name, responded_at, customer_message, job_id, customers(name), locations(address)",
       )
       .eq("id", id)
       .maybeSingle(),
     supabase
       .from("quote_items")
-      .select("id, description, quantity, unit_price_cents, optional, selected")
+      .select("id, description, quantity, unit_price_cents, optional, selected, tier")
       .eq("quote_id", id)
       .order("position"),
     supabase
@@ -167,6 +169,7 @@ export default async function QuotePage({
                   <li key={i.id} className="flex items-center justify-between gap-3 py-2">
                     <span className="min-w-0 flex-1 truncate">
                       {i.quantity} × {i.description}
+                      {i.tier && <span className="ml-2 rounded-full bg-blue-100 px-2 py-0.5 text-xs capitalize text-blue-900">{i.tier}</span>}
                       {i.optional && (
                         <span className="ml-2 rounded-full bg-neutral-100 px-2 py-0.5 text-xs dark:bg-neutral-800">
                           optional
@@ -211,6 +214,12 @@ export default async function QuotePage({
                 aria-label="Price in USD"
                 className={`${inputClass} col-span-2`}
               />
+              <select name="tier" aria-label="Package" className={`${inputClass} col-span-4`}>
+                <option value="">In every package</option>
+                <option value="good">Good only</option>
+                <option value="better">Better only</option>
+                <option value="best">Best only</option>
+              </select>
               <label className="col-span-2 flex items-center gap-2 text-sm">
                 <input type="checkbox" name="optional" className="h-4 w-4" /> Optional
               </label>
@@ -219,6 +228,8 @@ export default async function QuotePage({
           </Card>
         </div>
       )}
+
+      {editable && <AiDraft quoteId={quote.id} />}
 
       <div>
         <p className="mb-2 text-sm text-neutral-600 dark:text-neutral-400">
@@ -240,6 +251,7 @@ export default async function QuotePage({
             terms: quote.terms,
             taxBps: quote.tax_bps,
             depositPercent: quote.deposit_percent,
+          chosenTier: quote.chosen_tier,
             status: quote.status,
             validUntil: quote.valid_until,
             signatureName: quote.signature_name,

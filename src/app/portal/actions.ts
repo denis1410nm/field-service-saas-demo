@@ -53,6 +53,7 @@ export async function respondToQuote(
       action: z.enum(["approve", "changes", "decline"]),
       signature: z.string().max(120).default(""),
       message: z.string().max(2000).default(""),
+      tier: z.enum(["good", "better", "best"]).or(z.literal("")).default(""),
     })
     .safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: "Invalid request." };
@@ -75,6 +76,7 @@ export async function respondToQuote(
     p_selected: selected,
     p_signature: v.signature,
     p_message: v.message,
+    p_tier: v.tier || null,
   });
   if (error) return { error: "This quote can no longer be changed." };
 

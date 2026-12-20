@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Time } from "@/components/time";
 import { getPortalSession } from "@/lib/portal";
 import { STATUS_LABEL, STATUS_STYLE } from "@/lib/format";
@@ -24,6 +25,11 @@ function Group({ title, list }: { title: string; list: PortalJob[] }) {
             <li key={j.id} className="flex items-center justify-between gap-4 py-3">
               <div>
                 <p className="font-medium">{j.title}</p>
+                {j.status === "completed" && (
+                  <Link href={`/portal/jobs/${j.id}`} className="text-sm underline">
+                    Photos and report
+                  </Link>
+                )}
                 <p className="text-sm text-neutral-600 dark:text-neutral-400">
                   <Time value={j.scheduled_at} />
                   {j.locations?.address ? ` · ${j.locations.address}` : ""}

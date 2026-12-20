@@ -13,6 +13,7 @@ type QuoteRow = {
   terms: string | null;
   tax_bps: number;
   deposit_percent: number;
+  chosen_tier: "good" | "better" | "best" | null;
   status: string;
   valid_until: string | null;
   signature_name: string | null;
@@ -30,13 +31,13 @@ export default async function PortalQuotePage({ params }: { params: Promise<{ id
     supabase
       .from("quotes")
       .select(
-        "id, number, title, intro, terms, tax_bps, deposit_percent, status, valid_until, signature_name, responded_at, customer_message, customers(name), locations(address)",
+        "id, number, title, intro, terms, tax_bps, deposit_percent, chosen_tier, status, valid_until, signature_name, responded_at, customer_message, customers(name), locations(address)",
       )
       .eq("id", id)
       .maybeSingle(),
     supabase
       .from("quote_items")
-      .select("id, description, quantity, unit_price_cents, optional, selected")
+      .select("id, description, quantity, unit_price_cents, optional, selected, tier")
       .eq("quote_id", id)
       .order("position"),
   ]);
@@ -58,6 +59,7 @@ export default async function PortalQuotePage({ params }: { params: Promise<{ id
           terms: quote.terms,
           taxBps: quote.tax_bps,
         depositPercent: quote.deposit_percent,
+          chosenTier: quote.chosen_tier,
           status: quote.status,
           validUntil: quote.valid_until,
           signatureName: quote.signature_name,

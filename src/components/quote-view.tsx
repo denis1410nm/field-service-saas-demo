@@ -4,7 +4,15 @@ import { Time } from "@/components/time";
 import { useActionState, useState } from "react";
 import { formatMoney } from "@/lib/format";
 import { brandStyle } from "@/lib/brand";
-import { quoteTotals, QUOTE_STATUS_LABEL, QUOTE_STATUS_STYLE, type QuoteItem } from "@/lib/quotes";
+import {
+  quoteTotals,
+  tiersIn,
+  QUOTE_STATUS_LABEL,
+  QUOTE_STATUS_STYLE,
+  TIER_LABEL,
+  type QuoteItem,
+  type Tier,
+} from "@/lib/quotes";
 import { inputClass } from "@/components/ui";
 import { depositCents } from "@/lib/payments";
 
@@ -24,6 +32,7 @@ export type QuoteViewProps = {
     terms: string | null;
     taxBps: number;
     depositPercent: number;
+    chosenTier?: Tier | null;
     status: string;
     validUntil: string | null;
     signatureName: string | null;
@@ -47,11 +56,17 @@ export function QuoteView({ company, quote, customer, items, respond }: QuoteVie
     {},
   );
 
-  const shown = items.map((i) => ({
+  const packages = tiersIn(items);
+  const [picked, setPicked] = useState<Tier | null>(null);
+  const tier = picked ?? quote.chosenTier ?? packages[Math.min(1, packages.length - 1)] ?? null;
+
+  const all = items.map((i) => ({
     ...i,
-    selected: canRespond ? selected.has(i.id) : i.selected,
+    // Required lines are always part of the total while the customer decides.
+    selected: canRespond ? !i.optional || selected.has(i.id) : i.selected,
   }));
-  const totals = quoteTotals(shown, quote.taxBps);
+  const totals = quoteTotals(all, quote.taxBps, tier);
+  const shown = all.filter((i) => !i.tier || i.tier === tier);
 
   return (
     <div
@@ -102,6 +117,29 @@ export function QuoteView({ company, quote, customer, items, respond }: QuoteVie
 
         <h2 className="mt-6 text-xl font-semibold">{quote.title}</h2>
         {quote.intro && <p className="mt-1 whitespace-pre-line text-neutral-700">{quote.intro}</p>}
+
+        {packages.length > 0 && (
+          <div role="radiogroup" aria-label="Package" className="mt-5 grid grid-cols-1 gap-3 sm:grid-cols-3">
+            {packages.map((t) => (
+              <button
+                key={t}
+                type="button"
+                role="radio"
+                aria-checked={t === tier}
+                onClick={() => setPicked(t)}
+                className={`rounded-xl border-2 p-4 text-left ${t === tier ? "border-brand bg-neutral-50" : "border-neutral-200"}`}
+              >
+                <span className="block text-sm font-semibold">{TIER_LABEL[t]}</span>
+                <span className="block text-xl font-semibold tabular-nums">
+                  {formatMoney(quoteTotals(all, quote.taxBps, t).total)}
+                </span>
+                <span className="mt-1 block text-xs text-neutral-500">
+                  {all.filter((i) => i.tier === t).map((i) => i.description).join(", ")}
+                </span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <table className="mt-6 w-full text-sm">
           <thead className="text-left text-neutral-500">
@@ -211,6 +249,7 @@ export function QuoteView({ company, quote, customer, items, respond }: QuoteVie
         {canRespond && (
           <form id="quote-response" action={action} className="mt-8 border-t border-neutral-200 pt-6">
             <input type="hidden" name="quoteId" value={quote.id} />
+            <input type="hidden" name="tier" value={packages.length ? (tier ?? "") : ""} />
             <label className="flex flex-col gap-1 text-sm">
               <span className="text-neutral-600">Type your full name to sign and approve</span>
               <input name="signature" autoComplete="name" className={`${inputClass} font-serif text-lg italic`} />

@@ -17,7 +17,7 @@ export default async function SchedulePage() {
   const { supabase, role } = await getSession();
   if (!isStaff(role)) redirect("/jobs");
 
-  const [jobsRes, peopleRes] = await Promise.all([
+  const [jobsRes, peopleRes, hoursRes, offRes] = await Promise.all([
     supabase
       .from("jobs")
       .select(
@@ -25,6 +25,8 @@ export default async function SchedulePage() {
       )
       .neq("status", "cancelled"),
     supabase.from("profiles").select("id, full_name, role"),
+    supabase.from("work_hours").select("profile_id, days, day_start, day_end"),
+    supabase.from("time_off").select("profile_id, starts_on, ends_on"),
   ]);
 
   const jobs: BoardJob[] = ((jobsRes.data ?? []) as unknown as Row[]).map((j) => ({
@@ -44,6 +46,11 @@ export default async function SchedulePage() {
     role: p.role as string,
   }));
 
+  const availability = {
+    hours: (hoursRes.data ?? []).map((h) => ({ profileId: h.profile_id, days: h.days, start: h.day_start, end: h.day_end })),
+    off: (offRes.data ?? []).map((o) => ({ profileId: o.profile_id, from: o.starts_on, to: o.ends_on })),
+  };
+
   return (
     <>
       <div>
@@ -52,7 +59,7 @@ export default async function SchedulePage() {
           Drag a job to a technician and time, or click it to edit. Switch to Route to see the stops of each technician in order.
         </p>
       </div>
-      <ScheduleBoard initialJobs={jobs} people={people} />
+      <ScheduleBoard initialJobs={jobs} people={people} availability={availability} />
     </>
   );
 }

@@ -31,6 +31,13 @@ A multi-tenant web app for small field-service businesses (HVAC, pool and hot tu
 - **Card payments:** Stripe Checkout (test mode), by staff or by the customer from the portal. The return route re-fetches the session from Stripe and checks invoice id, currency, paid status and amount before marking anything paid.
 - **Team and portal invites:** single-use links, 7-day expiry.
 - **Password reset** by email. For this, add `<your app URL>/auth/confirm**` to the Supabase redirect URLs and connect your own SMTP server; the built-in Supabase mailer is heavily limited.
+- **Good / Better / Best quotes:** the customer compares packages and picks one before signing.
+- **Customer history and equipment:** each customer has a page with their units (serial, warranty), visits, quotes, invoices and plans; global search finds any of them.
+- **Proof of work:** before and after photos, a finger signature, and a service report the customer opens in the portal.
+- **Custom job forms:** readings and checks per service; required fields must be filled before a job can be finished.
+- **Working hours and time off** shown on the schedule.
+- **CSV import** of customers, with duplicate emails skipped.
+- **AI quote drafts (optional):** Claude suggests line items from a description and photo using your price list; a person reviews them. Limited to 20 a day per company, off without an API key, and the public demo shows a fixed sample.
 - **Maintenance plans:** repeat visits every N weeks or months; visits are booked ahead automatically, each one exactly once.
 - **Messages:** booking, day-before reminder, "on the way", quote, invoice, overdue, receipt and review request. Email goes through Resend and texts through Twilio when their keys are set; without keys (and always in the demo) they are shown as simulated.
 - **Online booking:** a public page per company (`/book/your-company`) that creates a request. Rate limited, with a bot trap.
@@ -81,6 +88,7 @@ npm run dev
 | `NEXT_PUBLIC_APP_URL` | `http://localhost:3000` locally |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Optional: real email |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM` | Optional: real text messages |
+| `ANTHROPIC_API_KEY` | Optional: AI quote drafts (paid per use) |
 | `INVOICE_PAID_SECRET` | A long random string you generate. Its SHA-256 goes into the `app_secrets` table (see migration 0006); the plain value stays on the server |
 
 Apply the SQL in `supabase/migrations/` in order, using the Supabase SQL Editor:
@@ -94,6 +102,8 @@ Apply the SQL in `supabase/migrations/` in order, using the Supabase SQL Editor:
 7. `0007_demo_seed_v2.sql` richer demo data and portal access to the service list (optional)
 8. `0008_operations.sql` plans, messages, online booking, payments, map positions
 9. `0009_demo_seed_v3.sql` demo data for them (needs 0007)
+10. `0010_field_work.sql` quote packages, equipment, signatures, forms, hours
+11. `0011_demo_seed_v4.sql` demo data for them (needs 0009)
 
 In Supabase → Authentication → Sign In / Providers → Email, turn **Confirm email** off for local development.
 
@@ -118,7 +128,7 @@ npm run lint
 ```
 
 - **Unit tests** cover the open-redirect guard, CSV escaping, money formatting, invite tokens, quote totals and tax rounding, tag parsing, maps links and brand colour handling.
-- **RLS integration tests** (about 90) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, invite abuse (reuse, expiry, guessed tokens, joining a second company), quote approval rules, request spoofing, branding and logo permissions, and the payment confirmation secret.
+- **RLS integration tests** (about 95) run against a real Supabase project. Each run signs up fresh users and checks, as each role, what they can and cannot read or write: signed-out visitors, company A versus company B, technician, dispatcher, portal customer, the gate-code lifecycle, invite abuse (reuse, expiry, guessed tokens, joining a second company), quote approval rules, request spoofing, branding and logo permissions, and the payment confirmation secret.
 
 The RLS tests create users and companies in the project they run against and cannot delete them (that needs a server-side key). Run them against a development project, not production.
 
@@ -139,6 +149,8 @@ tests/                unit and RLS tests
 - No Stripe webhook: a card payment is recorded when the customer returns from Stripe.
 - No background scheduler: reminders, plan visits and message delivery run when staff open the home page (or press the button on Messages).
 - Email and SMS adapters are written but have not been run against live provider accounts.
+- AI drafting has not been run against the live API.
+- Time off is shown on the schedule but does not block a booking.
 - Accounting is a file export, not a live QuickBooks or Xero sync. The Xero file uses account 200 and no tax codes; adjust on import.
 - Route ordering is nearest-stop with straight-line distances, not real traffic. Addresses are located with OpenStreetMap Nominatim, which receives the address.
 - Offline covers technician steps, checklist and notes. Photos and parts need a connection.

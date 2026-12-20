@@ -5,15 +5,30 @@ export type QuoteItem = {
   unit_price_cents: number;
   optional: boolean;
   selected: boolean;
+  tier?: Tier | null;
 };
 
-/** Same maths as the database function respond_to_quote. */
+export const TIERS = ["good", "better", "best"] as const;
+export type Tier = (typeof TIERS)[number];
+export const TIER_LABEL: Record<Tier, string> = { good: "Good", better: "Better", best: "Best" };
+
+/** Packages that have at least one line, in price order. */
+export function tiersIn(items: { tier?: Tier | null }[]) {
+  return TIERS.filter((t) => items.some((i) => i.tier === t));
+}
+
+/**
+ * Same maths as the database function respond_to_quote. Lines without a
+ * package always count; without a chosen package the cheapest one is shown.
+ */
 export function quoteTotals(
-  items: Pick<QuoteItem, "quantity" | "unit_price_cents" | "optional" | "selected">[],
+  items: Pick<QuoteItem, "quantity" | "unit_price_cents" | "optional" | "selected" | "tier">[],
   taxBps: number,
+  tier?: Tier | null,
 ) {
+  const chosen = tier ?? tiersIn(items)[0];
   const subtotal = items
-    .filter((i) => !i.optional || i.selected)
+    .filter((i) => (!i.tier || i.tier === chosen) && (!i.optional || i.selected))
     .reduce((sum, i) => sum + i.quantity * i.unit_price_cents, 0);
   const tax = Math.round((subtotal * taxBps) / 10000);
   return { subtotal, tax, total: subtotal + tax };

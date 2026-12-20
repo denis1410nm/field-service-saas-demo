@@ -24,7 +24,9 @@ import { searchUrl } from "@/lib/maps";
 import { Avatar } from "@/components/avatar";
 import { Card, inputClass, primaryButton } from "@/components/ui";
 import { updateJob } from "../actions";
-import { addNote, recordStep, toggleChecklist, uploadPhoto } from "./actions";
+import type { FormField } from "@/lib/forms";
+import { addNote, recordStep, saveJobForm, saveSignature, toggleChecklist, uploadPhoto } from "./actions";
+import { SignaturePad } from "@/components/signature-pad";
 import { createInvoiceFromJob } from "../../invoices/actions";
 
 type JobDetail = {
@@ -35,6 +37,7 @@ type JobDetail = {
   scheduled_at: string | null;
   duration_minutes: number;
   assigned_to: string | null;
+  equipment_id: string | null;
   checklist_state: { label: string; done: boolean }[];
   customers: {
     id: string;
@@ -57,6 +60,7 @@ type Note = {
 type Photo = {
   id: string;
   storage_path: string;
+  kind: string;
   created_at: string;
   uploader: { full_name: string | null } | null;
 };
@@ -89,7 +93,7 @@ export default async function JobPage({
   const { data } = await supabase
     .from("jobs")
     .select(
-      "id, title, description, status, scheduled_at, duration_minutes, assigned_to, checklist_state, customers(id, name, phone, email, tags), locations(id, address), assignee:profiles!jobs_assigned_to_fkey(full_name)",
+      "id, title, description, status, scheduled_at, duration_minutes, assigned_to, equipment_id, checklist_state, customers(id, name, phone, email, tags), locations(id, address), assignee:profiles!jobs_assigned_to_fkey(full_name)",
     )
     .eq("id", id)
     .maybeSingle();
@@ -107,7 +111,7 @@ export default async function JobPage({
     : { data: null };
   const accessNotes = (accessRes.data?.notes as string | undefined) ?? null;
 
-  const [people, stepsRes, notesRes, photosRes, partsRes, partList] = await Promise.all([
+  const [people, stepsRes, notesRes, photosRes, partsRes, partList, signatureRes, formsRes, equipmentRes] = await Promise.all([
     supabase.from("profiles").select("id, full_name, role"),
     supabase
       .from("job_steps")
@@ -122,7 +126,7 @@ export default async function JobPage({
     supabase
       .from("job_photos")
       .select(
-        "id, storage_path, created_at, uploader:profiles!job_photos_uploaded_by_fkey(full_name)",
+        "id, kind, storage_path, created_at, uploader:profiles!job_photos_uploaded_by_fkey(full_name)",
       )
       .eq("job_id", id),
     supabase
@@ -130,11 +134,19 @@ export default async function JobPage({
       .select("id, quantity, unit_price_cents, parts(name)")
       .eq("job_id", id),
     supabase.from("parts").select("id, name, stock").order("name"),
+    supabase.from("job_signatures").select("signer_name, signed_at").eq("job_id", id).maybeSingle(),
+    supabase.from("job_forms").select("id, name, fields, answers, completed_at").eq("job_id", id),
+    supabase.from("equipment").select("id, kind, brand, model, serial, warranty_until").eq("customer_id", data.customers ? (data.customers as unknown as { id: string }).id : ""),
   ]);
 
+  const units = equipmentRes.data ?? [];
+  const unit = units.find((e) => e.id === job.equipment_id);
+  const unitLabel = (e: { kind: string; brand: string | null; model: string | null }) =>
+    [e.kind, e.brand, e.model].filter(Boolean).join(" · ");
   const steps = (stepsRes.data ?? []) as unknown as Step[];
   const stepAt = new Map(steps.map((s) => [s.kind, s.at]));
   const nextStep = STEPS.find((s) => !stepAt.has(s.kind));
+  const formsMissing = (formsRes.data ?? []).some((f) => !f.completed_at);
   const notes = (notesRes.data ?? []) as unknown as Note[];
   const photos = (photosRes.data ?? []) as unknown as Photo[];
   const parts = (partsRes.data ?? []) as unknown as Part[];
@@ -275,7 +287,12 @@ export default async function JobPage({
                 );
               })}
             </ol>
-            {nextStep && job.status !== "cancelled" && (
+            {nextStep?.kind === "finished" && formsMissing && (
+              <p className="mb-2 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">
+                Fill in the required form fields below before finishing.
+              </p>
+            )}
+            {nextStep && job.status !== "cancelled" && !(nextStep.kind === "finished" && formsMissing) && (
               <form action={recordStep} data-offline="step" data-steps={JSON.stringify(STEPS.map((s) => [s.kind, s.label]))}>
                 <input type="hidden" name="jobId" value={job.id} />
                 <input type="hidden" name="kind" value={nextStep.kind} />
@@ -334,6 +351,11 @@ export default async function JobPage({
             <h2 className="mb-3 font-medium">Photos</h2>
             <form action={uploadPhoto} className="mb-4 flex flex-wrap gap-2">
               <input type="hidden" name="jobId" value={job.id} />
+              <select name="kind" aria-label="Photo type" className={inputClass}>
+                <option value="before">Before</option>
+                <option value="after">After</option>
+                <option value="other">Other</option>
+              </select>
               <input
                 name="photo"
                 type="file"
@@ -349,17 +371,68 @@ export default async function JobPage({
             ) : (
               <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
                 {photoUrls.map((url, i) => (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    key={i}
-                    src={url}
-                    alt="Job photo"
-                    className="aspect-square w-full rounded-lg object-cover"
-                  />
+                  <figure key={i}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src={url} alt={`${photos[i]?.kind} photo`} className="aspect-square w-full rounded-lg object-cover" />
+                    <figcaption className="text-center text-xs capitalize text-neutral-500">{photos[i]?.kind}</figcaption>
+                  </figure>
                 ))}
               </div>
             )}
           </Card>
+
+          {unit && (
+            <Card>
+              <h2 className="mb-1 font-medium">Equipment</h2>
+              <p className="text-sm">{unitLabel(unit)}</p>
+              <p className="text-sm text-neutral-500">
+                {[unit.serial && `Serial ${unit.serial}`, unit.warranty_until && `warranty until ${unit.warranty_until}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+            </Card>
+          )}
+
+          {(formsRes.data ?? []).map((f) => {
+            const answers = f.answers as Record<string, string>;
+            return (
+              <Card key={f.id}>
+                <div className="mb-3 flex items-center justify-between gap-3">
+                  <h2 className="font-medium">{f.name}</h2>
+                  <span className={`text-xs font-medium ${f.completed_at ? "text-emerald-700" : "text-amber-700"}`}>
+                    {f.completed_at ? "Complete" : "Required fields missing"}
+                  </span>
+                </div>
+                <form action={saveJobForm} className="flex flex-col gap-3 text-sm">
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <input type="hidden" name="formId" value={f.id} />
+                  {(f.fields as FormField[]).map((field, i) =>
+                    field.type === "check" ? (
+                      <label key={field.label} className="flex min-h-11 items-center gap-3">
+                        <input type="checkbox" name={`f${i}`} value="true" defaultChecked={answers[i] === "true"} className="h-5 w-5 accent-[var(--brand)]" />
+                        {field.label}
+                        {field.required ? " *" : ""}
+                      </label>
+                    ) : (
+                      <label key={field.label} className="flex flex-col gap-1">
+                        {field.label}
+                        {field.required ? " *" : ""}
+                        {field.unit ? ` (${field.unit})` : ""}
+                        <input
+                          name={`f${i}`}
+                          type={field.type === "number" ? "number" : "text"}
+                          step="any"
+                          defaultValue={answers[i] ?? ""}
+                          className={`${inputClass} min-h-11`}
+                        />
+                      </label>
+                    ),
+                  )}
+                  <button className={`${primaryButton} self-start`}>Save readings</button>
+                </form>
+              </Card>
+            );
+          })}
 
           <Card>
             <h2 className="mb-3 font-medium">Parts used</h2>
@@ -404,6 +477,22 @@ export default async function JobPage({
               </form>
             ) : (
               <p className="text-sm text-neutral-600">Add parts to the price book first.</p>
+            )}
+          </Card>
+
+          <Card>
+            <div className="mb-3 flex items-center justify-between gap-3">
+              <h2 className="font-medium">Customer sign-off</h2>
+              <Link href={`/jobs/${job.id}/report`} className="text-sm underline">
+                Service report
+              </Link>
+            </div>
+            {signatureRes.data ? (
+              <p className="text-sm text-neutral-600">
+                Signed by {signatureRes.data.signer_name} · <Time value={signatureRes.data.signed_at} />
+              </p>
+            ) : (
+              <SignaturePad jobId={job.id} action={saveSignature} />
             )}
           </Card>
 
@@ -507,6 +596,19 @@ export default async function JobPage({
                 className="flex flex-col gap-3"
               >
                 <input type="hidden" name="jobId" value={job.id} />
+                {units.length > 0 && (
+                  <label className="flex flex-col gap-1 text-sm">
+                    Equipment
+                    <select name="equipmentId" defaultValue={job.equipment_id ?? ""} className={inputClass}>
+                      <option value="">Not set</option>
+                      {units.map((e) => (
+                        <option key={e.id} value={e.id}>
+                          {unitLabel(e)}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 <label className="flex flex-col gap-1 text-sm">
                   Status
                   <select name="status" defaultValue={job.status} className={inputClass}>
