@@ -25,6 +25,12 @@ begin
      set slug = coalesce(slug, 'cool-breeze'), booking_enabled = true, timezone = 'America/Chicago'
    where id = v_co;
 
+  -- the earlier seed wrote office hours as UTC: make them Austin office hours
+  update public.jobs
+     set scheduled_at = (scheduled_at at time zone 'UTC') at time zone 'America/Chicago'
+   where company_id = v_co and scheduled_at is not null;
+  delete from public.notifications where company_id = v_co;
+
   update public.parts set cost_cents = round(unit_price_cents * 0.55) where company_id = v_co;
   insert into public.parts (company_id, name, sku, unit_price_cents, cost_cents, stock, low_stock_threshold)
   values (v_co, 'Run capacitor 45/5 uF', 'CAP-455', 3900, 1100, 3, 5),
