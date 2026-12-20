@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useActionState, useState } from "react";
 import { signIn, signUp, type AuthState } from "./actions";
 
@@ -62,6 +63,11 @@ export function LoginForm({ next }: { next: string }) {
         </button>
       </form>
 
+      {mode === "signin" && (
+        <Link href="/forgot-password" className="text-sm text-neutral-600 underline dark:text-neutral-400">
+          Forgot password?
+        </Link>
+      )}
       <button
         type="button"
         onClick={() => setMode(mode === "signin" ? "signup" : "signin")}

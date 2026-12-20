@@ -30,6 +30,7 @@ A multi-tenant web app for small field-service businesses (HVAC, pool and hot tu
 - **Invoices:** created from a job or a quote, editable while a draft, status flow `draft → sent → paid` (or void), CSV export.
 - **Card payments:** Stripe Checkout (test mode), by staff or by the customer from the portal. The return route re-fetches the session from Stripe and checks invoice id, currency, paid status and amount before marking anything paid.
 - **Team and portal invites:** single-use links, 7-day expiry.
+- **Password reset** by email. For this, add `<your app URL>/auth/confirm**` to the Supabase redirect URLs and connect your own SMTP server; the built-in Supabase mailer is heavily limited.
 - **Maintenance plans:** repeat visits every N weeks or months; visits are booked ahead automatically, each one exactly once.
 - **Messages:** booking, day-before reminder, "on the way", quote, invoice, overdue, receipt and review request. Email goes through Resend and texts through Twilio when their keys are set; without keys (and always in the demo) they are shown as simulated.
 - **Online booking:** a public page per company (`/book/your-company`) that creates a request. Rate limited, with a bot trap.
